@@ -1,88 +1,35 @@
 # Data Center Recovery Workbench
 
-A local, ontology-native portfolio implementation for explaining data-center
-recovery cases from deterministic recorded source simulations.
+데이터센터 사고의 **복구가 어디에서 막혔고, 다음에 누가 무엇을 확인해야 하는지** 원본 기록과 런북 근거로 보여주는 로컬 포트폴리오 프로젝트입니다.
 
-The current implementation answers a bounded question:
+예를 들어 `INC-001`을 조회하면 검증 단계에서 기록된 **경과 2시간과 지연 1시간**을 볼 수 있습니다. 지연 기준은 런북 `RB-VALIDATION-001` v1.0.0 §2, 지연 사유는 같은 이벤트에 연결된 검증 로그 `VAL-001`과 작업지시 `WO-001`에서 확인합니다. 현재 합성 기록에는 **검증 실패**와 **Site Reliability 서명 대기**가 남아 있습니다.
 
-> Given recorded incident, workflow, work-order, validation, telemetry, impact,
-> and direct dependency records, what blocker or evidence conflict can the
-> operator inspect, and which local audited action is allowed?
+![합성 사고를 사용하는 복구 대기 목록](docs/assets/dashboard-preview.jpg)
 
-![Recovery Queue running against synthetic recorded-source data](docs/assets/dashboard-preview.jpg)
+2026-10-10에 MVP 프로필과 시드 `20260610`으로 별도 인메모리 데이터셋에서 촬영했습니다. 화면의 수치는 해당 합성 데이터의 예시입니다. [화면 캡처와 재현 조건](docs/assets/README.md)
 
-Captured from the local React/Kotlin/Fuseki demo on 2026-10-10 using the MVP
-profile and seed `20260610` in an isolated in-memory dataset. These are simulated
-infrastructure records, not live customer operations. Missing values remain unknown; queue ranks are not
-evidence of an implemented prioritization model. Existing local graph contents
-can affect totals, so the screenshot's counts are not a fixed expected result.
+## 전체 흐름과 구현 상태
 
-## What is implemented
+| 흐름 | 현재 로컬 데모 | 목표 설계 |
+| --- | --- | --- |
+| 사고 조회 | 대화와 복구 대기 목록에서 사고를 찾고 상세 화면을 엽니다. | 조회 중인 사고와 근거 상태를 같은 형식으로 표시합니다. |
+| 차단·지연 확인 | 기록된 경과·지연, 적용 런북과 지연 사유를 따로 인용합니다. 오른쪽 패널에서 원문을 볼 수 있습니다. | 판단 시각과 정책 버전, 확인되지 않은 근거의 상태를 공통 조회 응답에 담습니다. |
+| 재검증·서명 | 기본 조회에서 검증 결과와 작업지시 상태를 봅니다. `INC-001` 재생에서는 최초 실패, 대체한 재검증, 해당 결과에 대한 서명을 차례로 확인합니다. | 실제 조회 흐름에도 검증과 서명의 관계를 공통 모델로 적용합니다. |
+| 복구 판단 | `INC-001` 재생에서 백엔드가 조건별 판단과 승인 기록을 구분해 반환합니다. | 기본 사고 조회와 대화도 재생과 동일한 구조의 판단 응답을 사용합니다. |
 
-```text
-recorded CSV simulation
-  -> Kotlin source DTOs
-  -> source, canonical, and provenance RDF models
-  -> SHACL/provenance promotion gates
-  -> Fuseki/TDB2 named graphs
-  -> deterministic one-edge reasoning findings
-  -> approved SPARQL query IDs
-  -> private loopback Kotlin service
-  -> React recovery workbench
-```
+메뉴·버튼·상태명과 원문은 영어로 제공하고, 답변의 설명과 데모 문서는 한국어로 작성합니다. 재검증·서명 전후 비교 기준은 [통합 설계서](docs/15_recovery_runbook_rag_design.md)에 있습니다.
 
-- A seeded generator and one recorded-connector CSV contract produce local,
-  deterministic source records.
-- The mapper creates canonical infrastructure, evidence, workflow, impact, and
-  topology facts. Incident current stage is copied from the incident source
-  row; workflow events are evidence and timeline records, not a reconstructed
-  runtime state machine.
-- RDF provenance records source-system identity, source-record IDs, payload
-  hashes, import activity, and derivation links. The original CSV files remain
-  the recorded source artifacts; their complete payloads are not copied into
-  RDF.
-- SHACL and provenance gates protect graph promotion. Failed multi-graph writes
-  are tested for rollback.
-- The reasoner emits restore-readiness, recovery-blocker, trust, direct
-  dependency-exposure, and direct blast-radius findings. It does not perform
-  recursive or multi-hop traversal.
-- The semantic service accepts approved query IDs rather than browser-supplied
-  SPARQL, shapes typed envelopes, and is restricted to loopback/private use.
-- The React UI provides Recovery Queue, Recovery Case, Review Inbox, and
-  Platform Status workspaces.
-- Three governed actions can create validated local audit records when the
-  backend returns `AVAILABLE_FOR_LOCAL_AUDIT`. They do not execute work in an
-  external system or mutate canonical, reasoning, operations, or source graphs.
+## 로컬에서 실행하기
 
-See [Capability Truth Ledger](docs/capability_truth_ledger.md) for evidence per
-claim and [Current Limitations](docs/current_limitations.md) for the production
-gap.
+Docker와 Node.js/npm이 필요합니다. 저장소 루트에서 시작합니다.
 
-## Exact portfolio scenarios
-
-The public demonstration is limited to three seeded MVP scenarios:
-
-1. `INC-GEN-SCN-20260611` — missing final validation and unresolved signoff.
-2. `INC-GEN-SCN-20260613` — a GPU recovery case with a direct upstream chilled
-   water dependency.
-3. `INC-GEN-SCN-20260616` — conflicting validation evidence requiring review.
-
-Their source rows, canonical mappings, validation boundary, reasoning results,
-query contracts, UI routes, and action outcomes are documented in
-[Verified Synthetic Scenario Walkthroughs](docs/10_operational_case_study.md).
-
-## Run locally
-
-Prerequisites: Docker and Node.js/npm.
-
-Start Fuseki:
+### 1. Fuseki와 합성 데이터 준비
 
 ```bash
 docker compose up fuseki
 ```
 
-Generate, promote, and reason over the deterministic MVP fixture in another
-terminal. This profile contains all three public scenario IDs:
+기본 MVP 사고 세 건을 생성하고 그래프에 반영합니다.
 
 ```bash
 docker run --rm \
@@ -93,7 +40,18 @@ docker run --rm \
   gradle --no-daemon run --args="--repo-root=/workspace --generate-source-scenarios --generated-source-profile=mvp --generated-source-seed=20260610 --promote-source --source-release-id=generated-mvp-seed-20260610 --refresh-reasoning --reasoning-input-release-id=generated-mvp-seed-20260610 --reasoning-run-id=generated-mvp-seed-20260610-reasoning"
 ```
 
-Run the private service:
+`INC-001` 지연·복구 판단 데모도 보려면 저장소 루트에서 해당 파일 기반 합성 기록을 반영합니다.
+
+```bash
+docker run --rm \
+  -v "$PWD":/workspace \
+  -w /workspace/semantic-service \
+  -e DCAI_FUSEKI_DATASET_URL=http://host.docker.internal:3030/infrastructure \
+  gradle:8.10.2-jdk17 \
+  gradle --no-daemon run --args="--repo-root=/workspace --promote-source --source-release-id=local-controlled-source-v1 --source-extract-file=fixtures/source-extracts/local-controlled-source-v1.properties --refresh-reasoning --reasoning-input-release-id=local-controlled-source-v1 --reasoning-run-id=local-controlled-reasoning-v1"
+```
+
+### 2. Kotlin 서비스 실행
 
 ```bash
 docker run --rm --name dcai-semantic-demo -p 127.0.0.1:18080:18081 \
@@ -104,8 +62,7 @@ docker run --rm --name dcai-semantic-demo -p 127.0.0.1:18080:18081 \
   gradle --no-daemon run --args="--repo-root=/workspace --serve-private-query-endpoint"
 ```
 
-In another terminal, forward the published container port to the service's
-container-local loopback listener:
+다른 터미널에서 컨테이너 내부의 루프백 서비스에 연결하는 포트 전달을 시작합니다.
 
 ```bash
 docker run --rm --name dcai-semantic-demo-forwarder \
@@ -113,11 +70,9 @@ docker run --rm --name dcai-semantic-demo-forwarder \
   alpine/socat TCP-LISTEN:18081,fork,reuseaddr TCP:127.0.0.1:18080
 ```
 
-The Kotlin service remains bound to `127.0.0.1` inside its container. Only the
-forwarded port is published on the host's `127.0.0.1`; a direct mapping to
-container port 18080 cannot reach that loopback-only listener.
+Kotlin 서비스는 컨테이너 내부의 `127.0.0.1:18080`에서 실행되고, 전달 컨테이너를 통해 호스트의 `127.0.0.1:18080`에서 접근할 수 있습니다. `503 graph-unavailable`이 표시되면 오류의 Fuseki URL과 실제 게시 포트를 확인하세요. 기본 포트는 `3030`이며 `FUSEKI_PORT`를 바꿨다면 `DCAI_FUSEKI_DATASET_URL`도 맞춰야 합니다.
 
-Run the frontend:
+### 3. 프런트엔드 실행
 
 ```bash
 cd frontend
@@ -125,33 +80,32 @@ npm install
 npm run dev
 ```
 
-This is a multi-command local demonstration, not a production deployment or a
-single-command end-to-end installer.
+터미널에 표시된 로컬 주소로 접속합니다. `/`에서 복구 운영 채팅, `/recovery-queue`에서 사고 대기 목록을 사용할 수 있습니다.
 
-Additional captures from the same demo:
+### 4. 사고 흐름 확인
 
-- [Recovery case](docs/assets/follow-up-detail-preview.jpg)
-- [Mobile Recovery Queue](docs/assets/dashboard-mobile-preview.jpg)
+1. **“지금 시급한 케이스 뭐야?”**를 입력하고 표에서 사고 ID를 눌러 상세를 엽니다.
+2. **“INC-001은 어디에서 막혔어?”**, **“왜 1시간 지연됐어?”**를 이어서 묻고 런북·검증·작업지시 인용을 각각 열어 봅니다.
+3. **“지금은 복구해도 돼?”**를 입력해 복구 차단 판단, 검증 실패 기록, 서명 대기를 확인합니다. 최신 데모 데이터에서 통과한 재검증 결과와 완료된 서명은 확인할 수 없습니다.
+4. **Recovery Replay** 또는 `/recovery-replay`에서 **Play full scenario**를 누릅니다. 검증 실패 → 재검증 통과 → 서명 완료 → 운영 차단 해소 → 최종 승인 기록까지 재생됩니다. 각 단계의 영어 근거 원문과 한국어 판단 설명이 함께 바뀝니다. 시점별 스냅샷은 로컬 읽기 전용 API에서 오며 기존 사고 그래프에 기록을 쓰지 않습니다.
 
-See [Screenshot capture notes](docs/assets/README.md) for routes and reproduction
-details.
+기본 MVP에는 최종 검증 누락 `INC-GEN-SCN-20260611`, 냉각 의존성 `INC-GEN-SCN-20260613`, 검증 증거 충돌 `INC-GEN-SCN-20260616`이 포함됩니다. [합성 시나리오와 검증 근거](docs/10_operational_case_study.md)
 
-## Action boundary
+모델 답변도 비교하려면 화면에서 **Export Codex prompt**를 누른 뒤 로그인된 Codex CLI로 내보낸 파일을 실행합니다.
 
-`semanticAvailableActionsByFinding` is the availability authority:
+```bash
+codex exec --ephemeral --sandbox read-only - < recovery-runbook-prompt.txt
+```
 
-- `AcknowledgeRestoreBlocker` requires restore-readiness and recovery-blocker
-  targets.
-- `AssignEvidenceReview` requires a trust-finding target.
-- `RecordValidationReview` requires a validation-evidence target.
-- `RequestReasoningRefresh` remains `DISABLED` because there is no UI-facing
-  reasoning runner.
+## 데이터 흐름과 검증
 
-The frontend may perform defensive target checks, but it cannot convert a
-backend `DISABLED` action into an enabled control. Accepted submissions create
-local action-audit and lifecycle records through private endpoints only.
+```text
+합성 운영 기록 → Kotlin 입력 모델 → RDF 정규화·출처 연결
+  → SHACL 검증 → Fuseki/TDB2 관리 그래프
+  → 복구 판단·직접 의존성 조회 → 제한된 Kotlin API → React 화면
+```
 
-## Verification
+기록에서 정규화한 설비·이벤트·증거와 원천 기록 ID를 연결합니다. SHACL과 출처 검증을 통과하면 Fuseki의 관리 그래프에 반영합니다. Kotlin API가 허용된 SPARQL 조회 결과를 전달하며, 현재 추론에서 다루는 의존성은 직접 연결입니다. 허용된 조치 요청은 로컬 감사 기록을 남깁니다. [구현 근거](docs/capability_truth_ledger.md) · [Semantic API](docs/04_api.md)
 
 ```bash
 cd frontend
@@ -159,6 +113,8 @@ npm test
 npm run lint
 npm run build
 ```
+
+백엔드 테스트는 저장소 루트에서 실행합니다.
 
 ```bash
 docker run --rm \
@@ -168,33 +124,10 @@ docker run --rm \
   gradle --no-daemon test
 ```
 
-SPARQL, RDF, SHACL, and additional repository checks are documented in
-[Verification Plan](docs/06_verification_plan.md).
+검증 범위에는 데이터 변환, 상태 규칙, RDF·SHACL·SPARQL, API, 프런트엔드 단위 테스트와 빌드가 포함됩니다. 실제 설비나 고객 데이터 연결, 운영 인증·권한, 외부 작업지시 변경 및 운영 배포는 별도 범위입니다. [검증 계획](docs/06_verification_plan.md) · [현재 제약](docs/current_limitations.md) · [운영 배포 과제](docs/09_production_rollout.md)
 
-## Current documentation authority
+## 문서
 
-Read these documents in order:
-
-1. [Architecture](docs/01_architecture.md)
-2. [Semantic API](docs/04_api.md)
-3. [UI Specification](docs/05_ui_spec.md)
-4. [Verification Plan](docs/06_verification_plan.md)
-5. [Verified Synthetic Scenarios](docs/10_operational_case_study.md)
-6. [Capability Truth Ledger](docs/capability_truth_ledger.md)
-7. [Current Limitations](docs/current_limitations.md)
-
-[Synthetic Operating Assumptions](docs/00_project_brief.md) explains why the
-domain was modeled; it is not customer-discovery evidence.
-[Local Runtime and Production Gaps](docs/09_production_rollout.md) separates
-the runnable local stack from work required for production.
-
-Historical phase, rewrite, and checkpoint notes are indexed under
-[docs/ontology-native/README.md](docs/ontology-native/README.md). They preserve
-implementation history and are not current product authority.
-
-## Explicit non-claims
-
-This repository does not claim real customer discovery, business ROI,
-production readiness, authentication or authorization, production monitoring,
-real DCIM/BMS/CMMS connectors, external work-order writeback, arbitrary source
-ingestion, multi-hop topology inference, or real infrastructure control.
+- [통합 설계서](docs/15_recovery_runbook_rag_design.md)
+- [기존 아키텍처](docs/01_architecture.md) · [기존 UI 명세](docs/05_ui_spec.md)
+- [합성 운영 가정](docs/00_project_brief.md) · [구현 이력](docs/ontology-native/README.md)

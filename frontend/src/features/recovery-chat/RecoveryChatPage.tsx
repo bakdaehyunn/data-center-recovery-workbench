@@ -99,6 +99,7 @@ export function RecoveryChatPage() {
               <h2>What do you need to check?</h2>
               <button type="button" className="button secondary" onClick={() => ask(urgentQuestion)}>{urgentQuestion}</button>
               <button type="button" className="button secondary" onClick={() => ask(exampleQuestion)}>Example: {exampleQuestion}</button>
+              <Link className="button secondary" to="/recovery-replay">Replay INC-001 recovery</Link>
             </div>
           ) : null}
           <div className="runbook-thread" role="log" aria-label="Recovery conversation">

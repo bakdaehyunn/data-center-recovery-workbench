@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Activity, ClipboardCheck, DatabaseZap, Menu, MessageSquare, ServerCog, X } from 'lucide-react'
+import { Activity, ClipboardCheck, DatabaseZap, Menu, MessageSquare, PlayCircle, ServerCog, X } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useState } from 'react'
 
@@ -7,6 +7,7 @@ const appTitle = 'Data Center Recovery Workbench'
 
 const navigation = [
   { to: '/', label: 'Recovery Chat', icon: MessageSquare, end: true },
+  { to: '/recovery-replay', label: 'Recovery Replay', icon: PlayCircle },
   { to: '/recovery-queue', label: 'Recovery Queue', icon: Activity, end: true },
   { to: '/reviews', label: 'Review Inbox', icon: ClipboardCheck },
   { to: '/platform-status', label: 'Platform Status', icon: DatabaseZap },

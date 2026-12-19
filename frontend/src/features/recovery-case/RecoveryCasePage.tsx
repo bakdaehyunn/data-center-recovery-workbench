@@ -146,6 +146,7 @@ export function RecoveryCaseOverview({ detail, semantic, showChatLink = false }:
         <div className="decision-callout"><span>Decision now</span><strong>{row.recommended_action}</strong><small>Prioritized from the active blocker, exposure, and evidence state.</small></div>
       </section>
       {showChatLink && hasRunbookAssignment(row.incident_id) ? <Link className="button secondary case-chat-link" to="/">Open Recovery Chat</Link> : null}
+      {showChatLink && row.incident_id === 'INC-001' ? <Link className="button secondary case-chat-link" to="/recovery-replay">Replay INC-001 recovery</Link> : null}
       <section className="case-metrics four">
         <Metric label="Blocker" value={titleCase(row.current_stage)} detail={`${formatHours(row.hours_in_current_stage)} in current stage`} tone="critical" icon={<Clock3 size={17} />} />
         <Metric label="Affected GPUs" value={knownMetric(row.affected_gpu_count)} detail={`${knownMetric(row.estimated_capacity_risk_kw, ' kW')} exposed`} tone={row.affected_gpu_count == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />

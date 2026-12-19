@@ -2,6 +2,7 @@ package com.dcai.semanticservice.api
 
 import com.dcai.semanticservice.response.SemanticErrorCode
 import com.dcai.semanticservice.response.SemanticResponseSerializer
+import com.dcai.semanticservice.replay.RecoveryReviewReplay
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -20,6 +21,7 @@ class PrivateSemanticQueryEndpointServer(
 
     fun start(): PrivateSemanticQueryEndpointServer {
         server.createContext("/semantic/query") { exchange -> handle(exchange) }
+        server.createContext("/semantic/replay/INC-001") { exchange -> handleRecoveryReplay(exchange) }
         actionEndpoint?.let {
             server.createContext(PrivateOntologyActionEndpoint.ACTION_REQUEST_PATH) { exchange -> handleAction(exchange, it) }
             server.createContext(PrivateOntologyActionEndpoint.ACTION_TRANSITION_PATH) { exchange -> handleAction(exchange, it) }
@@ -34,6 +36,26 @@ class PrivateSemanticQueryEndpointServer(
 
     override fun close() {
         server.stop(0)
+    }
+
+    private fun handleRecoveryReplay(exchange: HttpExchange) {
+        exchange.use {
+            exchange.responseHeaders.set("Access-Control-Allow-Origin", config.corsAllowOrigin)
+            exchange.responseHeaders.set("Cache-Control", "no-store")
+            if (exchange.requestURI.path != "/semantic/replay/INC-001") {
+                exchange.sendResponseHeaders(404, -1)
+                return
+            }
+            if (exchange.requestMethod != "GET") {
+                exchange.responseHeaders.set("Allow", "GET")
+                exchange.sendResponseHeaders(405, -1)
+                return
+            }
+            val bytes = JsonPayloadWriter.write(RecoveryReviewReplay.payload()).toByteArray(StandardCharsets.UTF_8)
+            exchange.responseHeaders.set("Content-Type", "application/json; charset=utf-8")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.write(bytes)
+        }
     }
 
     private fun handle(exchange: HttpExchange) {
