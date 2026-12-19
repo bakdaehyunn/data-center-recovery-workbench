@@ -1,4 +1,4 @@
-# Data Center Infrastructure Semantic Operations Platform
+# Data Center Recovery Workbench
 
 A local, ontology-native portfolio implementation for explaining data-center
 recovery cases from deterministic recorded source simulations.

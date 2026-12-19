@@ -1,6 +1,6 @@
-# Data Center Infrastructure Semantic Operations Platform
+# Data Center Recovery Workbench
 
-React/Vite semantic operations workbench for the data center infrastructure semantic operations platform.
+React/Vite frontend for reviewing data center recovery cases and their supporting evidence.
 
 ## Local Commands
 

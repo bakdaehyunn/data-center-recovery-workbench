@@ -3,6 +3,8 @@ import { Activity, ClipboardCheck, DatabaseZap, Menu, ServerCog, X } from 'lucid
 import { NavLink } from 'react-router-dom'
 import { useState } from 'react'
 
+const appTitle = 'Data Center Recovery Workbench'
+
 const navigation = [
   { to: '/', label: 'Recovery Queue', icon: Activity, end: true },
   { to: '/reviews', label: 'Review Inbox', icon: ClipboardCheck },
@@ -19,7 +21,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="brand-lockup">
           <div className="brand-mark" aria-hidden="true"><ServerCog size={20} /></div>
           <div>
-            <strong>Infrastructure Ops</strong>
+            <strong>{appTitle}</strong>
             <span>Synthetic recovery demo</span>
           </div>
           <button className="mobile-nav-close" type="button" onClick={() => setOpen(false)} aria-label="Close navigation">
@@ -46,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-stage">
         <header className="mobile-appbar">
           <button type="button" onClick={() => setOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <strong>Infrastructure Ops</strong>
+          <strong>{appTitle}</strong>
         </header>
         <main id="main-content" className="main-content">{children}</main>
       </div>
