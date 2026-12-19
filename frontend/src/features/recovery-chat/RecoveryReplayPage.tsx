@@ -3,33 +3,35 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { ErrorState, LoadingState, StatusBadge } from '../../components/ui'
+import { EvidenceText } from './EvidenceText'
+import { koreanContent, koreanValue } from '../recovery-case'
 import { SEMANTIC_API_BASE_URL } from '../../semanticRuntimeConfig'
 
 type Evidence = { id: string; kind: string; title: string; actor: string; at: string; original: string }
 type Gate = { key: 'validation' | 'signoff' | 'operations'; state: 'BLOCKED' | 'MISSING' | 'SATISFIED'; owner: string; evidenceId: string | null; openConditions: string[] }
 type Step = { id: number; title: string; question: string; asOf: string; focusEvidenceId: string; status: 'BLOCKED' | 'NEEDS_REVIEW' | 'READY_FOR_REVIEW'; approvalId: string | null; gates: Gate[]; evidence: Evidence[] }
-type Replay = { incidentId: string; mode: string; policyId: string; steps: Step[] }
+type Replay = { incidentId: string; title: string; mode: string; policyId: string; steps: Step[] }
 
 const gateLabels = { validation: 'Revalidation', signoff: 'Work-order signoff', operations: 'Operational blockers' }
 const evidenceLabels: Record<string, string> = { INCIDENT: 'Incident record', VALIDATION: 'Validation record', SIGNOFF: 'Work-order record', TELEMETRY: 'Operational check', POLICY: 'Runbook', APPROVAL: 'Approval record' }
-const gateStates = { BLOCKED: 'Blocked', MISSING: 'Needs verification', SATISFIED: 'Satisfied' }
-const reviewStates = { BLOCKED: 'Recovery blocked', NEEDS_REVIEW: 'Needs verification', READY_FOR_REVIEW: 'Ready for review' }
+const gateStates = { BLOCKED: '차단', MISSING: '확인 필요', SATISFIED: '충족' }
+const reviewStates = { BLOCKED: '복구 차단', NEEDS_REVIEW: '확인 필요', READY_FOR_REVIEW: '복구 검토 가능' }
 const operationsLabels: Record<string, string> = {
-  'Telemetry alert active': '텔레메트리 경보 활성', 'Redundancy degraded': '이중화 저하', 'Running degraded': '성능 저하 운영',
-  'Vendor ETA missed': '벤더 예정 시각 초과', 'Downstream dependency exposure': '하위 의존 경로 영향',
+  'UPS A alarm clearance pending': 'UPS A 경보 해소 확인 대기',
+  'Post-repair observation pending': '수리 후 A/B 전원 안정성 확인 대기',
 }
 const replayTime = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short',
 })
 
 function explainReview(step: Step) {
-  if (step.approvalId) return '재검증·서명·운영 확인을 근거로 INC-001의 최종 복구 승인 기록이 확인됩니다.'
+  if (step.approvalId) return '재검증·서명·운영 확인을 근거로 정상 운영 복귀 승인 기록이 확인됩니다.'
   if (step.status === 'READY_FOR_REVIEW') return '필수 조건을 충족해 복구를 검토할 수 있습니다. 최종 복구 승인 기록은 아직 없습니다.'
   const validation = step.gates.find(({ key }) => key === 'validation')
   const signoff = step.gates.find(({ key }) => key === 'signoff')
   return [
-    validation?.state === 'SATISFIED' ? '재검증을 통과했습니다.' : '현재 검증 결과가 통과로 확인되지 않았습니다.',
-    signoff?.state === 'SATISFIED' ? 'Site Reliability의 해당 검증 결과에 대한 서명이 완료됐습니다.' : 'Site Reliability의 작업지시 서명이 남아 있습니다.',
+    validation?.state === 'SATISFIED' ? '재검증을 통과했습니다.' : 'UPS 수리는 완료됐고, 시설 전기팀이 영향받은 랙의 A/B 전원 입력을 재검증해야 합니다.',
+    signoff?.state === 'SATISFIED' ? '사이트 신뢰성팀의 해당 검증 결과에 대한 서명이 완료됐습니다.' : '사이트 신뢰성팀의 작업지시 서명이 남아 있습니다.',
     step.gates.some(({ state }) => state === 'BLOCKED') ? '아래 차단 요인을 해소해야 복구를 검토할 수 있습니다.' : '남은 조건을 확인해야 합니다.',
   ].join(' ')
 }
@@ -92,9 +94,10 @@ export function RecoveryReplayPage() {
     <AppShell>
       <header className="replay-page-header">
         <Link className="chat-citation" to="/"><ArrowLeft size={15} aria-hidden="true" /> Recovery Chat</Link>
-        <h1>INC-001 Recovery Replay</h1>
+        <h1>Recovery Replay</h1>
         <StatusBadge label="Synthetic replay" tone="neutral" />
-        <p>합성 기록을 재생합니다. 기준 시각별 판단과 근거를 비교할 수 있습니다.</p>
+        {replay ? <h2>{replay.title}</h2> : null}
+        <p>{replay ? `${replay.incidentId} · GPU Hall A 전원 장애의 수리, 검증, 정상 운영 복귀 승인 과정을 재생합니다.` : '복구 판단과 단계별 근거를 비교합니다.'}</p>
       </header>
       {error ? <ErrorState message="복구 시나리오를 불러올 수 없습니다." retry={() => { setError(false); setRequest((value) => value + 1) }} /> : null}
       {!error && !step ? <LoadingState label="Loading replay records" /> : null}
@@ -116,10 +119,10 @@ export function RecoveryReplayPage() {
           </ol>
           <div className={`recovery-chat-layout${showEvidence && evidence ? ' replay-has-evidence' : ''}`}>
             <section className="workspace-section replay-answer" aria-label="Recovery answer" aria-live="polite">
-              <p className="runbook-question">{step.question}</p>
+              <p className="runbook-question">{koreanContent(step.question) ?? step.question}</p>
               <p className="runbook-record">As of · <time dateTime={step.asOf}>{replayTime.format(new Date(step.asOf))}</time></p>
               <div className="replay-verdict">
-                <h2>{step.approvalId ? 'Recovery approval recorded' : reviewStates[step.status]}</h2>
+                <h2>{step.approvalId ? '최종 복구 승인 기록 확인' : reviewStates[step.status]}</h2>
                 <p>{explainReview(step)}</p>
                 {step.approvalId ? <button className="chat-citation" type="button" onClick={() => step.approvalId && openEvidence(step.approvalId)}>{step.approvalId} · Approval evidence</button> : null}
               </div>
@@ -129,7 +132,7 @@ export function RecoveryReplayPage() {
                     <dt>{gateLabels[gate.key]}</dt>
                     <dd>
                       <StatusBadge label={gateStates[gate.state]} tone={gate.state === 'BLOCKED' ? 'critical' : gate.state === 'SATISFIED' ? 'success' : 'warning'} />
-                      <span> · {gate.owner}</span>
+                      <span> · {koreanValue(gate.owner)}</span>
                       {gate.openConditions.length ? <p>{gate.openConditions.map((condition) => operationsLabels[condition] ?? condition).join(' · ')}</p> : null}
                       {gate.evidenceId ? <button className="chat-citation" type="button" onClick={() => gate.evidenceId && openEvidence(gate.evidenceId)}>{gate.evidenceId} · Evidence</button> : <p>연결된 근거 기록 없음</p>}
                     </dd>
@@ -148,9 +151,9 @@ export function RecoveryReplayPage() {
                 <div className="recovery-source-content">
                   <p className="source-identifier">{evidence.id}</p>
                   <p>{evidenceLabels[evidence.kind]} · <time dateTime={evidence.at}>{replayTime.format(new Date(evidence.at))}</time></p>
-                  <h3>{evidence.title}</h3>
-                  <blockquote className="runbook-excerpt">{evidence.original}</blockquote>
-                  <p>Recorded by · {evidence.actor}</p>
+                  <h3>{koreanContent(evidence.title) ?? evidence.title}</h3>
+                  <EvidenceText source={evidence.original} />
+                  <p>Recorded by · {koreanValue(evidence.actor)}</p>
                 </div>
               </aside>
             ) : null}

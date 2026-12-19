@@ -45,8 +45,8 @@ describe('runbook guidance', () => {
     if (result.state !== 'available') throw new Error('Expected linked runbook')
     const question = '지금 가장 시급한 게 뭐고 어디에서 막힌 거야? 보통 얼마나 걸려?'
     const answer = answerRunbookQuestion(result, question)
-    expect(answer.paragraphs).toContain('Recorded stage: Recovery.')
-    expect(answer.paragraphs).toContain('This case has no historical baseline for a typical resolution time.')
+    expect(answer.paragraphs).toContain('기록된 단계는 복구입니다.')
+    expect(answer.paragraphs).toContain('이 사고에는 통상 처리 시간을 판단할 과거 기록이 없습니다.')
     expect(answer.checks.map(({ recordId }) => recordId)).toEqual([validation.validation_id, workOrder.work_order_id])
     expect(buildCodexRunbookPrompt(result, question)).toContain(JSON.stringify({ question, ...result }, null, 2))
   })

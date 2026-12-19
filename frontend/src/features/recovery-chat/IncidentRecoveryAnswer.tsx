@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react'
-import { formatHours, titleCase } from '../../utils/format'
+import { EvidenceText } from './EvidenceText'
+import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
 import { buildRunbookGuidance, getRunbookStagePolicy, useRecoveryCase, type RequestDetail } from '../recovery-case'
 import type { RecoverySource } from './RecoverySourcePanel'
 
@@ -18,7 +19,7 @@ export function IncidentRecoveryAnswer({ incidentId, topic, onOpen }: {
   const stage = detail.request.current_stage
   const workflow = detail.timeline.findLast((event) => event.event_type === 'WORKFLOW_STAGE' && event.stage === stage)
   const evidenceAvailable = semantic?.incidentEvidence?.found === true
-  const workflowLink = workflow ? <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'workflow', incidentId, id: workflow.event_id })}>{workflow.event_id} · {titleCase(workflow.event_status)}</button> : null
+  const workflowLink = workflow ? <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'workflow', incidentId, id: workflow.event_id })}>{workflow.event_id} · {koreanValue(workflow.event_status)}</button> : null
 
   if (topic !== 'recovery') {
     const duration = workflow?.timing?.duration_hours
@@ -27,14 +28,14 @@ export function IncidentRecoveryAnswer({ incidentId, topic, onOpen }: {
     const policy = topic === 'delay' ? getRunbookStagePolicy(incidentId, stage) : null
     return (
       <>
-        <p><strong>{incidentId}</strong> · {titleCase(stage)} stage</p>
-        {duration == null ? <p>이 단계의 경과 시간은 기록돼 있지 않습니다.</p> : <p>이 단계에서 기록된 경과 시간은 <strong>{formatHours(duration)}</strong>.</p>}
-        {delay != null && delay > 0 ? <p>기록된 지연 시간은 <strong>{formatHours(delay)}</strong>.</p> : null}
+        <p><strong>{incidentId}</strong> · {koreanValue(stage)} 단계</p>
+        {duration == null ? <p>이 단계의 경과 시간은 기록돼 있지 않습니다.</p> : <p>이 단계에서 기록된 경과 시간은 <strong>{koreanHours(duration)}</strong>.</p>}
+        {delay != null && delay > 0 ? <p>기록된 지연 시간은 <strong>{koreanHours(delay)}</strong>.</p> : null}
         {topic === 'delay' ? (
           <>
             {policy ? (
-              <p>런북 기준 시간은 <strong>{formatHours(policy.thresholdHours)}</strong> · <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'runbook', ...policy.citation })}>{policy.citation.documentId} v{policy.citation.version} §{policy.citation.sectionId}</button></p>
-            ) : threshold == null ? <p>이 워크플로 단계의 기준 시간은 기록돼 있지 않습니다.</p> : <p>워크플로에 기록된 단계 기준은 <strong>{formatHours(threshold)}</strong>.</p>}
+              <p>런북 기준 시간은 <strong>{koreanHours(policy.thresholdHours)}</strong> · <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'runbook', ...policy.citation })}>{policy.citation.documentId} v{policy.citation.version} §{policy.citation.sectionId}</button></p>
+            ) : threshold == null ? <p>이 워크플로 단계의 기준 시간은 기록돼 있지 않습니다.</p> : <p>워크플로에 기록된 단계 기준은 <strong>{koreanHours(threshold)}</strong>.</p>}
             <DelayEvidence detail={detail} workflowId={workflow?.event_id} hasThreshold={policy != null || threshold != null} evidenceLoaded={semantic?.incidentEvidence != null} onOpen={onOpen} />
           </>
         ) : null}
@@ -45,30 +46,30 @@ export function IncidentRecoveryAnswer({ incidentId, topic, onOpen }: {
 
   return (
     <>
-      <p><strong>{incidentId}</strong> is in <strong>{titleCase(stage)}</strong>. {detail.restore_readiness.status === 'NOT_READY' ? 'Recovery is blocked.' : `Readiness: ${detail.restore_readiness.status === 'READY' ? 'Ready for review' : titleCase(detail.restore_readiness.status)}.`}</p>
-      {detail.restore_readiness.summary ? <p>{detail.restore_readiness.summary}</p> : null}
+      <p><strong>{incidentId}</strong> · {koreanValue(stage)} 단계. {detail.restore_readiness.status === 'NOT_READY' ? '복구가 차단돼 있습니다.' : detail.restore_readiness.status === 'READY' ? '복구를 검토할 수 있습니다.' : '복구 가능 여부가 확인되지 않았습니다.'}</p>
       <div className="chat-citation-list">
         <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'case', incidentId, tab: 'overview' })}>Recorded readiness · {incidentId}</button>
         {workflowLink}
       </div>
       <p><strong>Who should do what?</strong></p>
-      {!evidenceAvailable ? <p>The linked evidence could not be verified, so the responsible person and next action cannot be confirmed.</p> : (
+      {!evidenceAvailable ? <p>연결된 근거를 조회하지 못해 담당자와 후속 조치를 확인할 수 없습니다.</p> : (
         <ul className="runbook-checks">
           {detail.validation_results.length ? detail.validation_results.map((record, index) => (
             <li key={`${record.validation_id}-${index}`}>
               <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'validation', incidentId, id: record.validation_id })}>{record.validation_id}</button>
-              {' · '}{record.validator_id ? `기록된 검증자 ${record.validator_id}` : 'Validator is not recorded'}. Status: {titleCase(record.validation_status)}.{record.failure_reason ? ` Recorded reason: ${record.failure_reason}` : ''}
+              {' · '}{record.validator_id ? `검증자 ${koreanValue(record.validator_id)}` : '검증자 미기록'} · {koreanValue(record.validation_status)}.
+              {record.failure_reason || record.delay_reason ? <p>{note(record.failure_reason || record.delay_reason || '')}</p> : null}
             </li>
-          )) : <li>No validation record is linked. Confirm who owns validation and attach the result to this incident.</li>}
+          )) : <li>연결된 검증 기록이 없습니다. 검증 담당자를 확인하고 해당 사고에 결과를 연결하세요.</li>}
           {detail.work_orders.length ? detail.work_orders.map((record, index) => (
             <li key={`${record.work_order_id}-${index}`}>
               <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'work-order', incidentId, id: record.work_order_id })}>{record.work_order_id}</button>
-              {' · '}{record.assigned_engineer_id ?? (record.assigned_team === 'UNKNOWN' ? 'Work-order owner is not recorded' : record.assigned_team)}. Status: {titleCase(record.work_order_status)}.
+              {' · '}{record.assigned_engineer_id ?? (record.assigned_team === 'UNKNOWN' ? '작업지시 담당자 미기록' : koreanValue(record.assigned_team))} · {koreanValue(record.work_order_status)}.{record.delay_reason ? <p>{note(record.delay_reason)}</p> : null}
             </li>
-          )) : <li>No work order is linked. Find or link the associated work order and verify its owner before assigning a follow-up.</li>}
+          )) : <li>연결된 작업지시가 없습니다. 해당 작업지시와 담당자를 확인하세요.</li>}
         </ul>
       )}
-      {detail.request.recommended_action !== 'No governed recommendation is available' ? <p>Recorded next action: {detail.request.recommended_action}</p> : null}
+      {detail.request.recommended_action !== 'No governed recommendation is available' ? <div><strong>Recorded next action</strong><EvidenceText source={detail.request.recommended_action} /></div> : null}
     </>
   )
 }
@@ -90,7 +91,7 @@ function RecoveryReadiness({ detail, evidenceLoaded, onOpen }: { detail: Request
             {detail.validation_results.map((record, index) => (
               <p key={`${record.validation_id}-${index}`}>
                 <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'validation', incidentId, id: record.validation_id })}>{record.validation_id}</button>
-                {' · '}{titleCase(record.validation_status)} · {record.validator_id ? `기록된 검증자 ${record.validator_id}` : '검증 담당자 미기록'}
+                {' · '}{koreanValue(record.validation_status)} · {record.validator_id ? `기록된 검증자 ${record.validator_id}` : '검증 담당자 미기록'}
               </p>
             ))}
           </div>
@@ -101,9 +102,9 @@ function RecoveryReadiness({ detail, evidenceLoaded, onOpen }: { detail: Request
               <div key={`${record.work_order_id}-${index}`}>
                 <p>
                   <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'work-order', incidentId, id: record.work_order_id })}>{record.work_order_id}</button>
-                  {' · '}{titleCase(record.work_order_status)} · {record.assigned_engineer_id ?? (record.assigned_team.toUpperCase() === 'UNKNOWN' ? 'Owner is not recorded' : record.assigned_team)}
+                  {' · '}{koreanValue(record.work_order_status)} · {record.assigned_engineer_id ?? (record.assigned_team.toUpperCase() === 'UNKNOWN' ? '담당자 미기록' : koreanValue(record.assigned_team))}
                 </p>
-                {record.delay_reason ? <p>Recorded work-order note: <q>{record.delay_reason}</q></p> : null}
+                {record.delay_reason ? <p><strong>Work-order note</strong> · {note(record.delay_reason)}</p> : null}
               </div>
             ))}
           </div>
@@ -129,25 +130,25 @@ function DelayEvidence({ detail, workflowId, hasThreshold, evidenceLoaded, onOpe
     <>
       <p><strong>{hasCause ? 'Recorded delay cause' : 'Linked records checked'}</strong></p>
       <ul className="runbook-checks">
-        {!evidenceLoaded ? <li>The validation and work-order records could not be checked.</li> : (
+        {!evidenceLoaded ? <li>검증 기록과 작업지시를 조회하지 못했습니다.</li> : (
           <>
             {detail.validation_results.length ? detail.validation_results.map((record, index) => (
               <li key={`${record.validation_id}-${index}`}>
                 <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'validation', incidentId, id: record.validation_id })}>{record.validation_id}</button>
-                {matchesWorkflow(record) ? ` · ${record.delay_reason}` : record.failure_reason ? ` · Recorded validation failure: ${record.failure_reason}` : ' · No delay reason linked to this workflow event.'}
+                {matchesWorkflow(record) ? ` · ${note(record.delay_reason ?? '')}` : record.failure_reason ? ` · 검증 실패 기록 ${note(record.failure_reason)}` : ' · 이 단계에 연결된 지연 사유가 없습니다.'}
               </li>
-            )) : <li>No validation record is linked to this incident.</li>}
+            )) : <li>연결된 검증 기록이 없습니다.</li>}
             {detail.work_orders.length ? detail.work_orders.map((record, index) => (
               <li key={`${record.work_order_id}-${index}`}>
                 <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'work-order', incidentId, id: record.work_order_id })}>{record.work_order_id}</button>
-                {' · '}{titleCase(record.work_order_status)}. {matchesWorkflow(record) ? record.delay_reason : 'No delay reason linked to this workflow event.'}
+                {' · '}{koreanValue(record.work_order_status)}. {matchesWorkflow(record) ? note(record.delay_reason ?? '') : '이 단계에 연결된 지연 사유가 없습니다.'}
               </li>
-            )) : <li>No work order is linked to this incident.</li>}
+            )) : <li>연결된 작업지시가 없습니다.</li>}
           </>
         )}
-        {runbook.state === 'unassigned' ? <li>No runbook is assigned to this incident.</li> : runbook.state === 'document-unavailable'
-          ? <li>The assigned runbook {runbook.assignment.id} v{runbook.assignment.version} could not be checked.</li>
-          : !hasThreshold ? <li>Assigned runbook: {runbook.document.id} v{runbook.document.version}. No applicable stage threshold was found.</li> : null}
+        {runbook.state === 'unassigned' ? <li>이 사고에 연결된 런북이 없습니다.</li> : runbook.state === 'document-unavailable'
+          ? <li>연결된 런북 {runbook.assignment.id} v{runbook.assignment.version}을 확인할 수 없습니다.</li>
+          : !hasThreshold ? <li>런북 {runbook.document.id} v{runbook.document.version}에 적용 가능한 기준 시간이 없습니다.</li> : null}
       </ul>
       {!hasCause ? <p>현재 기록만으로는 지연 원인을 확인할 수 없습니다.</p> : null}
       {!hasCause || !hasThreshold ? (
@@ -161,4 +162,8 @@ function DelayEvidence({ detail, workflowId, hasThreshold, evidenceLoaded, onOpe
       ) : null}
     </>
   )
+}
+
+function note(source: string) {
+  return koreanContent(source) ?? '자세한 내용은 연결된 원문에서 확인할 수 있습니다.'
 }

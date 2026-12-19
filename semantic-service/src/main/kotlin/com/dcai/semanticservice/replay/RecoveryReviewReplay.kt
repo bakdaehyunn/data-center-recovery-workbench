@@ -75,44 +75,45 @@ internal object RecoveryReviewReplay {
     private fun record(id: String, kind: EvidenceKind, time: String, actor: String, title: String, original: String) =
         ReplayEvidence(id, kind, Instant.parse(time), actor, title, original)
 
-    private val policy = record("RB-VALIDATION-001@1.0.0#3", EvidenceKind.POLICY, "2026-06-08T22:00:00Z", "Data Center Operations",
-        "Recovery review and approval policy", "Verify a valid passing revalidation, work-order signoff for that result, and clearance of operational blockers. Check final recovery approval separately.")
+    private val policy = record("RB-UPS-RECOVERY-001@1.0.0#3", EvidenceKind.POLICY, "2026-06-08T22:00:00Z", "Data Center Operations",
+        "UPS recovery review and approval policy", "Confirm A and B inputs at every affected rack, sign off the specific passing check, and verify that UPS alarms are clear during the observation window. Record final recovery approval separately.")
     private val incident = RecoveryEvent.Opened(record("INC-001", EvidenceKind.INCIDENT, "2026-06-08T22:00:00Z", "Data Center Operations",
-        "INC-001 · Validation", "EVT-001 entered Validation. This replay uses synthetic incident records."))
-    private val initial = RecoveryEvent.Validation(record("VAL-001", EvidenceKind.VALIDATION, "2026-06-09T00:00:00Z", "Validation owner not recorded",
-        "Initial validation failed", "Validation was held because the independent telemetry export was missing. The export arrived at 00:00 UTC and revalidation was queued."), false)
+        "UPS A failure leaves GPU racks on one power feed", "UPS A lost output in GPU Hall A. All four affected racks stayed online on feed B, but lost power redundancy. The incident entered Validation at 22:00 UTC."))
+    private val initial = RecoveryEvent.Validation(record("VAL-001", EvidenceKind.VALIDATION, "2026-06-09T00:00:00Z", "Facilities Electrical",
+        "Initial A/B power validation failed", "From 23:00 to 00:00 UTC, rack PDUs reported no input on feed A after UPS A lost output. All four racks remained online on feed B. The first A/B verification failed and a repeat check was queued after the repair."), false)
     private val workOrder = RecoveryEvent.WorkOrderOpened(record("WO-001", EvidenceKind.SIGNOFF, "2026-06-09T00:00:00Z", "Site Reliability",
-        "Work order awaiting signoff", "WO-001 is assigned to Site Reliability. Record signoff after reviewing the revalidation result."))
+        "UPS A repair completed; signoff pending", "UPS A repair was recorded complete at 00:00 UTC after the one-hour validation hold. Facilities must verify both inputs at the four affected racks. Site Reliability must review the result before signing off."))
     private val alarm = RecoveryEvent.OperationsCheck(record("EVIDENCE-001", EvidenceKind.TELEMETRY, "2026-06-09T00:00:00Z", "Data Center Operations",
-        "Open operational blockers", "Telemetry is alerting and redundancy is N-1. The system is running degraded, the vendor ETA has been missed, and downstream GPU dependency exposure remains."),
-        listOf("Telemetry alert active", "Redundancy degraded", "Running degraded", "Vendor ETA missed", "Downstream dependency exposure"))
-    private val rerun = RecoveryEvent.Validation(record("VAL-001-RERUN", EvidenceKind.VALIDATION, "2026-06-09T00:20:00Z", "Yeonsu Kim, validation owner (synthetic)",
-        "Independent telemetry revalidation passed", "Revalidated the same scope for INC-001. The independent telemetry export passed verification. This result supersedes VAL-001."), true, "VAL-001")
+        "UPS A alarm and observation window pending", "UPS A alarm clearance and completion of the post-repair observation window are not verified. Data Center Operations must record both before recovery review."),
+        listOf("UPS A alarm clearance pending", "Post-repair observation pending"))
+    private val rerun = RecoveryEvent.Validation(record("VAL-001-RERUN", EvidenceKind.VALIDATION, "2026-06-09T00:20:00Z", "Yeonsu Kim, Facilities Electrical (synthetic)",
+        "A/B rack power revalidation passed", "Verified live A and B inputs at all four affected rack PDUs. This point-in-time check supersedes VAL-001."), true, "VAL-001")
     private val signoff = RecoveryEvent.Signoff(record("WO-001-SIGNOFF", EvidenceKind.SIGNOFF, "2026-06-09T00:30:00Z", "Jihoon Lee, Site Reliability (synthetic)",
         "Work order WO-001 signed off", "Reviewed the passing VAL-001-RERUN result and signed off WO-001. This signoff applies to that revalidation result."), "VAL-001-RERUN")
     private val clear = RecoveryEvent.OperationsCheck(record("EVIDENCE-001-CLEAR", EvidenceKind.TELEMETRY, "2026-06-09T00:45:00Z", "Data Center Operations",
-        "Operational blockers cleared", "Verified normal telemetry, restored redundancy, ended degraded operation, and cleared vendor follow-up and downstream path exposure."), emptyList())
+        "UPS alarm cleared and observation complete", "Confirmed the UPS A alarm cleared and both feeds remained available at all four racks throughout the post-repair observation window."), emptyList())
     private val approval = RecoveryEvent.Approval(record("APPROVAL-001", EvidenceKind.APPROVAL, "2026-06-09T00:55:00Z", "Seoyeon Park, recovery approver (synthetic)",
         "Final recovery approval", "Approved recovery for the INC-001 scope based on VAL-001-RERUN, WO-001-SIGNOFF and EVIDENCE-001-CLEAR."), "VAL-001-RERUN", "WO-001-SIGNOFF", "EVIDENCE-001-CLEAR")
 
     private val baseline = listOf(incident, initial, workOrder, alarm)
     private val steps = listOf(
-        Triple("Incident review", "INC-001은 어디에서 막혔어?", baseline),
+        Triple("Repair reported", "UPS 수리는 끝났는데 왜 아직 정상 운영으로 돌아갈 수 없어?", baseline),
         Triple("Revalidation passed", "재검증은 통과했어? 지금 복구해도 돼?", baseline + rerun),
         Triple("Work order signed off", "Site Reliability가 서명했어. 이제 복구해도 돼?", baseline + rerun + signoff),
-        Triple("Operational blockers cleared", "남은 차단이 해소됐어. 지금은 복구해도 돼?", baseline + rerun + signoff + clear),
-        Triple("Recovery approval recorded", "Final recovery approval이 있어?", baseline + rerun + signoff + clear + approval),
+        Triple("Power stability confirmed", "경보와 전원 상태 확인이 끝났어. 이제 정상 운영 복귀가 가능해?", baseline + rerun + signoff + clear),
+        Triple("Recovery approval recorded", "정상 운영 복귀 승인 기록이 있어?", baseline + rerun + signoff + clear + approval),
     )
 
     fun payload() = mapOf(
         "incidentId" to "INC-001",
         "mode" to "synthetic-replay",
+        "title" to "UPS 고장으로 GPU 랙 이중 전원 상실",
         "policyId" to policy.id,
         "steps" to steps.mapIndexed { index, (title, question, events) ->
             val review = evaluateRecoveryReview(events)
             mapOf(
                 "id" to index + 1, "title" to title, "question" to question, "asOf" to events.last().evidence.at.toString(),
-                "focusEvidenceId" to (if (index == 0) initial.evidence.id else events.last().evidence.id),
+                "focusEvidenceId" to (if (index == 0) incident.evidence.id else events.last().evidence.id),
                 "status" to review.status.name, "approvalId" to review.approvalId,
                 "gates" to review.gates.map { it.payload() },
                 "evidence" to (events.map { it.evidence } + policy).map { it.payload() },

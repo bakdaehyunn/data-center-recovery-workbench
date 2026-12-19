@@ -1,7 +1,9 @@
 import { ExternalLink, X } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { formatDateTime, formatHours, titleCase } from '../../utils/format'
+import { formatDateTime } from '../../utils/format'
+import { EvidenceText } from './EvidenceText'
+import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
 import { getRunbookExcerpt, RecoveryCaseOverview, useRecoveryCase, type AvailableGuidance, type RequestDetail, type RequestSemanticContext, type RunbookCitation } from '../recovery-case'
 
 export type RecoverySource =
@@ -21,7 +23,7 @@ type Props = {
 
 export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: Exclude<RecoverySource, { kind: 'runbook' }>; focusOnOpen: boolean; onClose: () => void }) {
   const { detail, semantic, error } = useRecoveryCase(source.incidentId, 'evidence')
-  return <RecoverySourcePanel source={source} detail={detail} semantic={semantic} guidance={null} notice={error ?? 'Loading recovery case…'} focusOnOpen={focusOnOpen} onClose={onClose} />
+  return <RecoverySourcePanel source={source} detail={detail} semantic={semantic} guidance={null} notice={error ?? '사고를 불러오는 중입니다…'} focusOnOpen={focusOnOpen} onClose={onClose} />
 }
 
 export function RecoverySourcePanel({ source, detail, notice, semantic, guidance, focusOnOpen, onClose }: Props) {
@@ -51,11 +53,18 @@ export function RecoverySourcePanel({ source, detail, notice, semantic, guidance
         </div>
       </header>
       <div className="recovery-source-content">
-        {source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : !detail ? <p role="status">{notice ?? 'Incident evidence is unavailable.'}</p> : source.kind === 'case' ? (
+        {source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : !detail ? <p role="status">{notice ?? '사고 근거를 불러올 수 없습니다.'}</p> : source.kind === 'case' ? (
           <>
             <p className="source-identifier">{source.incidentId}</p>
-            <p>{titleCase(detail.request.current_stage)} stage · {detail.restore_readiness.status === 'READY' ? 'Ready for review' : titleCase(detail.restore_readiness.status)}</p>
-            <RecoveryCaseOverview detail={detail} semantic={semantic} />
+            <dl className="recovery-source-facts">
+              <div><dt>Stage</dt><dd>{koreanValue(detail.request.current_stage)}</dd></div>
+              <div><dt>Recovery</dt><dd>{koreanValue(detail.restore_readiness.status)}</dd></div>
+              {detail.restore_readiness.summary ? <div><dt>Recorded readiness</dt><dd><EvidenceText source={detail.restore_readiness.summary} /></dd></div> : null}
+            </dl>
+            <details>
+              <summary>Case details</summary>
+              <RecoveryCaseOverview detail={detail} semantic={semantic} />
+            </details>
           </>
         ) : source.kind === 'workflow' ? (
           <WorkflowRecord detail={detail} id={source.id} />
@@ -67,18 +76,18 @@ export function RecoverySourcePanel({ source, detail, notice, semantic, guidance
 
 function WorkflowRecord({ detail, id }: { detail: RequestDetail; id: string }) {
   const record = detail.timeline.find((event) => event.event_type === 'WORKFLOW_STAGE' && event.event_id === id)
-  if (!record) return <p role="status">This workflow record is unavailable.</p>
+  if (!record) return <p role="status">워크플로 기록을 조회할 수 없습니다.</p>
 
   return (
     <>
       <p className="source-identifier">{record.event_id}</p>
       <dl className="recovery-source-facts">
-        <div><dt>Stage</dt><dd>{titleCase(record.stage)}</dd></div>
-        <div><dt>Status</dt><dd>{titleCase(record.event_status)}</dd></div>
+        <div><dt>Stage</dt><dd>{koreanValue(record.stage)}</dd></div>
+        <div><dt>Status</dt><dd>{koreanValue(record.event_status)}</dd></div>
         <div><dt>Entered</dt><dd>{formatDateTime(record.occurred_at)}</dd></div>
-        {record.timing?.duration_hours != null ? <div><dt>Recorded time in stage</dt><dd>{formatHours(record.timing.duration_hours)}</dd></div> : null}
-        <div><dt>Stage threshold</dt><dd>{record.timing?.threshold_hours == null ? 'Not recorded' : formatHours(record.timing.threshold_hours)}</dd></div>
-        {record.timing?.delay_hours != null ? <div><dt>Recorded delay</dt><dd>{formatHours(record.timing.delay_hours)}</dd></div> : null}
+        {record.timing?.duration_hours != null ? <div><dt>Recorded time in stage</dt><dd>{koreanHours(record.timing.duration_hours)}</dd></div> : null}
+        <div><dt>Stage threshold</dt><dd>{record.timing?.threshold_hours == null ? '기록 없음' : koreanHours(record.timing.threshold_hours)}</dd></div>
+        {record.timing?.delay_hours != null ? <div><dt>Recorded delay</dt><dd>{koreanHours(record.timing.delay_hours)}</dd></div> : null}
         {record.source_record_uri ? <div><dt>Source record</dt><dd>{record.source_record_uri}</dd></div> : null}
       </dl>
     </>
@@ -87,15 +96,15 @@ function WorkflowRecord({ detail, id }: { detail: RequestDetail; id: string }) {
 
 function RunbookExcerpt({ source }: { source: RunbookCitation }) {
   const excerpt = getRunbookExcerpt(source)
-  if (!excerpt) return <p role="status">This runbook section could not be verified.</p>
+  if (!excerpt) return <p role="status">런북의 해당 절을 확인할 수 없습니다.</p>
 
   return (
     <>
       <p className="source-identifier">{source.documentId} v{source.version} §{source.sectionId}</p>
-      <p>{excerpt.title}</p>
-      <h3>{excerpt.heading}</h3>
-      <blockquote className="runbook-excerpt">{excerpt.text}</blockquote>
-      {excerpt.role ? <p>Responsible role: {excerpt.role}</p> : null}
+      <p>{koreanContent(excerpt.title) ?? excerpt.title}</p>
+      <h3>{koreanContent(excerpt.heading) ?? excerpt.heading}</h3>
+      <EvidenceText source={excerpt.text} />
+      {excerpt.role ? <p>Responsible role · {koreanValue(excerpt.role)}</p> : null}
     </>
   )
 }
@@ -103,7 +112,7 @@ function RunbookExcerpt({ source }: { source: RunbookCitation }) {
 function IncidentRecord({ source, detail, guidance }: { source: Extract<RecoverySource, { id: string }>; detail: RequestDetail; guidance: AvailableGuidance | null }) {
   const validation = source.kind === 'validation' ? detail.validation_results.find((record) => record.validation_id === source.id) : undefined
   const workOrder = source.kind === 'work-order' ? detail.work_orders.find((record) => record.work_order_id === source.id) : undefined
-  if (!validation && !workOrder) return <p role="status">This incident record is unavailable.</p>
+  if (!validation && !workOrder) return <p role="status">해당 사고 기록을 조회할 수 없습니다.</p>
 
   const role = guidance?.checks.find(({ recordId, recordKind }) => recordId === source.id && recordKind === source.kind)?.role
   const record = validation ?? workOrder
@@ -114,21 +123,21 @@ function IncidentRecord({ source, detail, guidance }: { source: Extract<Recovery
         <div><dt>Incident</dt><dd>{source.incidentId}</dd></div>
         {validation ? (
           <>
-            <div><dt>Status</dt><dd>{titleCase(validation.validation_status)}</dd></div>
-            <div><dt>Validator</dt><dd>{validation.validator_id ?? role ?? 'Unassigned'}</dd></div>
+            <div><dt>Status</dt><dd>{koreanValue(validation.validation_status)}</dd></div>
+            <div><dt>Validator</dt><dd>{validation.validator_id ?? role ?? '미배정'}</dd></div>
             <div><dt>Completed</dt><dd>{formatDateTime(validation.validation_completed_at)}</dd></div>
-            {validation.failure_reason ? <div><dt>Recorded reason</dt><dd>{validation.failure_reason}</dd></div> : null}
+            {validation.failure_reason ? <div><dt>Recorded reason</dt><dd><EvidenceText source={validation.failure_reason} /></dd></div> : null}
           </>
         ) : null}
         {workOrder ? (
           <>
-            <div><dt>Status</dt><dd>{titleCase(workOrder.work_order_status)}</dd></div>
-            <div><dt>Assigned team</dt><dd>{workOrder.assigned_team}</dd></div>
-            <div><dt>Assigned engineer</dt><dd>{workOrder.assigned_engineer_id ?? 'Unassigned'}</dd></div>
+            <div><dt>Status</dt><dd>{koreanValue(workOrder.work_order_status)}</dd></div>
+            <div><dt>Assigned team</dt><dd>{koreanValue(workOrder.assigned_team)}</dd></div>
+            <div><dt>Assigned engineer</dt><dd>{workOrder.assigned_engineer_id ?? '미배정'}</dd></div>
           </>
         ) : null}
         {record?.delay_event_id ? <div><dt>Related workflow event</dt><dd>{record.delay_event_id}</dd></div> : null}
-        {record?.delay_reason ? <div><dt>Recorded delay reason</dt><dd><blockquote className="runbook-excerpt">{record.delay_reason}</blockquote></dd></div> : null}
+        {record?.delay_reason ? <div><dt>Recorded delay reason</dt><dd><EvidenceText source={record.delay_reason} /></dd></div> : null}
         {record?.source_record_uri ? <div><dt>Source record</dt><dd>{record.source_record_uri}</dd></div> : null}
       </dl>
     </>

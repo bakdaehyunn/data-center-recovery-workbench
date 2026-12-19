@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'r
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { ErrorState, LoadingState } from '../../components/ui'
-import { titleCase } from '../../utils/format'
+import { EvidenceText } from './EvidenceText'
+import { koreanValue } from '../recovery-case'
 import {
   answerRunbookQuestion,
   buildCodexRunbookPrompt,
@@ -15,8 +16,8 @@ import { IncidentSourcePanel, RecoverySourcePanel, type RecoverySource } from '.
 import { UrgentQueueAnswer } from './UrgentQueueAnswer'
 import { IncidentRecoveryAnswer } from './IncidentRecoveryAnswer'
 
-const urgentQuestion = 'Which cases are urgent right now?'
-const exampleQuestion = `Why is recovery blocked for ${runbookDemoIncidentId}?`
+const urgentQuestion = '지금 우선 확인할 사고는 뭐야?'
+const upsExampleQuestion = 'UPS A 고장으로 GPU 랙이 단일 전원으로 운영 중이야. INC-001 복구가 어디서 막혔어?'
 type Turn = { question: string; kind: 'queue' | 'example' | 'unscoped' }
   | { question: string; kind: 'incident' | 'recovery' | 'elapsed' | 'delay' | 'readiness'; incidentId: string }
 
@@ -28,7 +29,7 @@ function buildTurn(question: string, previous?: Turn): Turn {
   const asksAboutElapsedTime = /얼마나|몇\s*(시간|분|일)|경과\s*시간|how long|elapsed/i.test(question)
     && !/보통|평균|예상|걸릴|usually|typically|estimate/i.test(question)
   const activeIncident = incidentId ?? (previous && 'incidentId' in previous ? previous.incidentId : null)
-  const asksAboutReadiness = /복구\s*(?:해도|해도\s*될|해도\s*괜찮|가능|승인)|재가동\s*(?:해도|가능)|서명\s*(?:됐|상태|완료)|재검증\s*(?:결과|통과)|(?:can|should)\s+(?:we|i)\s+(?:recover|restore|restart)|ready\s+(?:to|for)\s+(?:restore|recovery)|sign.?off status|revalidation result/i.test(question)
+  const asksAboutReadiness = /복구\s*(?:해도|해도\s*될|해도\s*괜찮|가능|승인)|재가동\s*(?:해도|가능)|정상\s*운영(?:으로)?\s*(?:복귀|돌아|돌려)|서명\s*(?:됐|상태|완료)|재검증\s*(?:결과|통과)|(?:can|should)\s+(?:we|i)\s+(?:recover|restore|restart)|ready\s+(?:to|for)\s+(?:restore|recovery)|sign.?off status|revalidation result/i.test(question)
   if (asksAboutReadiness && activeIncident) return { question, kind: 'readiness', incidentId: activeIncident }
   const asksAboutDelay = /지연|늦었|늦어|delay|overdue/i.test(question) && /왜|원인|이유|기준|why|cause|reason|threshold/i.test(question)
   if (asksAboutDelay && activeIncident) return { question, kind: 'delay', incidentId: activeIncident }
@@ -37,7 +38,7 @@ function buildTurn(question: string, previous?: Turn): Turn {
   if (asksAboutRecovery && incidentId) return { question, kind: 'recovery', incidentId }
   if (incidentId) return { question, kind: 'incident', incidentId }
   if (asksAboutRecovery && activeIncident) return { question, kind: 'recovery', incidentId: activeIncident }
-  if (/(시급|긴급|우선순위|급한|urgent|priorit|critical)/i.test(question)
+  if (/(시급|긴급|우선\s*확인|우선순위|급한|urgent|priorit|critical)/i.test(question)
     && (previous?.kind !== 'example' || /(케이스|사고들|목록|대기열|\bcases\b|\bincidents\b|\bqueue\b)/i.test(question))) return { question, kind: 'queue' }
   return { question, kind: previous?.kind === 'example' ? 'example' : 'unscoped' }
 }
@@ -98,8 +99,8 @@ export function RecoveryChatPage() {
             <div className="recovery-chat-starters">
               <h2>What do you need to check?</h2>
               <button type="button" className="button secondary" onClick={() => ask(urgentQuestion)}>{urgentQuestion}</button>
-              <button type="button" className="button secondary" onClick={() => ask(exampleQuestion)}>Example: {exampleQuestion}</button>
-              <Link className="button secondary" to="/recovery-replay">Replay INC-001 recovery</Link>
+              <button type="button" className="button secondary" onClick={() => ask(upsExampleQuestion)}>Example · UPS A 장애로 GPU 랙이 B측 전원으로만 가동</button>
+              <Link className="button secondary" to="/recovery-replay">Replay UPS failure recovery</Link>
             </div>
           ) : null}
           <div className="runbook-thread" role="log" aria-label="Recovery conversation">
@@ -116,11 +117,11 @@ export function RecoveryChatPage() {
                       setSource({ kind: 'case', incidentId: id, tab: 'overview' })
                     }} /> : null}
                     {'incidentId' in turn && turn.kind !== 'incident' ? <IncidentRecoveryAnswer incidentId={turn.incidentId} topic={turn.kind} onOpen={openSource} /> : null}
-                    {kind === 'unscoped' ? <p>Ask which cases are urgent, or try the <button className="chat-citation" type="button" onClick={() => ask(exampleQuestion)}>{incidentId} example</button>.</p> : null}
+                    {kind === 'unscoped' ? <p>우선 확인할 사고를 물어보거나 <button className="chat-citation" type="button" onClick={() => ask(upsExampleQuestion)}>UPS 장애 예시</button>를 열어 보세요.</p> : null}
                     {kind === 'example' && loading ? <LoadingState label="Loading incident evidence" /> : null}
                     {kind === 'example' && error ? <ErrorState message={error} retry={refresh} /> : null}
                     {kind === 'example' && !loading && !error && !canAnswer ? (
-                      <p role="status">{guidance?.state === 'document-unavailable' ? 'The assigned runbook could not be verified.' : 'Incident evidence is unavailable.'} <Link className="chat-citation" to={`/recovery-cases/${incidentId}`}>Open recovery case</Link></p>
+                      <p role="status">{guidance?.state === 'document-unavailable' ? '연결된 런북을 확인할 수 없습니다.' : '사고 근거를 조회할 수 없습니다.'} <Link className="chat-citation" to={`/recovery-cases/${incidentId}`}>Open recovery case</Link></p>
                     ) : null}
                     {answer?.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
                     {answer?.citeReadiness ? (
@@ -130,14 +131,14 @@ export function RecoveryChatPage() {
                       <ol className="runbook-checks">
                         {answer.checks.map((check) => (
                           <li key={`${check.citation.sectionId}-${check.recordId}`}>
-                            <strong>{check.role}</strong>
+                            <strong>{koreanValue(check.role)}</strong>
                             {check.assignee && check.assignee !== check.role ? <span> · {check.assignee}</span> : null}
-                            <p>{check.instruction}</p>
+                            <EvidenceText source={check.instruction} />
                             <div className="chat-citation-list">
                               <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: check.recordKind, incidentId, id: check.recordId })}>{check.recordId}</button>
                               <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: 'runbook', ...check.citation })}>{check.citation.documentId} v{check.citation.version} §{check.citation.sectionId}</button>
                             </div>
-                            <p className="runbook-record">{titleCase(check.observedStatus)}</p>
+                            <p className="runbook-record">{koreanValue(check.observedStatus)}</p>
                           </li>
                         ))}
                       </ol>

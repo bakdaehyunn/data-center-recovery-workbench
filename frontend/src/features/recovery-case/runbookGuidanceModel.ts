@@ -1,4 +1,5 @@
 import type { RequestDetail } from './recoveryCaseModel'
+import { koreanHours, koreanValue } from './recoveryContent'
 
 type Runbook = {
   id: string
@@ -19,7 +20,7 @@ export const runbookDemoIncidentId = 'INC-GEN-SCN-20260611'
 
 const assignments: Record<string, { id: string; version: string } | undefined> = {
   [runbookDemoIncidentId]: { id: 'RB-RECOVERY-001', version: '1.0.0' },
-  'INC-001': { id: 'RB-VALIDATION-001', version: '1.0.0' },
+  'INC-001': { id: 'RB-UPS-RECOVERY-001', version: '1.0.0' },
 }
 
 const runbooks: Runbook[] = [{
@@ -45,13 +46,13 @@ const runbooks: Runbook[] = [{
     },
   ],
 }, {
-  id: 'RB-VALIDATION-001',
+  id: 'RB-UPS-RECOVERY-001',
   version: '1.0.0',
-  title: 'Recovery validation timing (synthetic)',
+  title: 'UPS recovery validation (synthetic)',
   sections: [],
   stagePolicies: [{
     id: '2',
-    heading: 'Validation stage threshold',
+    heading: 'UPS recovery validation threshold',
     stage: 'VALIDATION',
     thresholdHours: 1,
     text: 'Allow 60 minutes from entry into the Validation stage. Record any time beyond 60 minutes as stage delay. Use the incident’s validation and work-order records to identify the reason for any hold.',
@@ -157,25 +158,27 @@ export function answerRunbookQuestion(guidance: AvailableGuidance, question: str
   const physicalCause = /장애\s*원인|근본\s*원인|물리적|root cause|original (incident )?cause|physical cause/i.test(question)
   const paragraphs: string[] = []
 
-  if (stage) paragraphs.push(`Recorded stage: ${guidance.stage}.`)
+  if (stage) paragraphs.push(`기록된 단계는 ${koreanValue(guidance.stage)}입니다.`)
   if (blocker) {
-    const blockers = [...new Set(guidance.checks.map(({ observedStatus }) => observedStatus.replaceAll('-', ' ')))]
-    paragraphs.push(blockers.length && guidance.readiness.status === 'NOT_READY'
-      ? `Recovery is marked not ready. The runbook checks below address ${blockers.join(' and ')}.`
-      : guidance.readiness.summary ?? 'A restore-readiness finding is unavailable for this case.')
+    const blockers = [...new Set(guidance.checks.map(({ observedStatus }) => koreanValue(observedStatus)))]
+    paragraphs.push(guidance.readiness.status === 'NOT_READY'
+      ? `복구가 차단돼 있습니다.${blockers.length ? ` 아래 기록에서 ${blockers.join('·')} 상태를 확인하세요.` : ''}`
+      : guidance.readiness.status === 'READY'
+        ? '현재 기록에서는 복구를 검토할 수 있습니다.'
+        : '현재 기록만으로는 복구 가능 여부를 확인할 수 없습니다.')
   }
-  if (physicalCause) paragraphs.push('The available records do not establish the original cause of the incident.')
+  if (physicalCause) paragraphs.push('현재 근거에서 사고의 최초 원인은 확인되지 않습니다.')
   if (timing) {
     paragraphs.push(guidance.hoursInCurrentStage == null
-      ? 'Elapsed time in the current stage is unavailable.'
-      : `Recorded time in the current stage: ${guidance.hoursInCurrentStage}h.`)
-    if (typical) paragraphs.push('This case has no historical baseline for a typical resolution time.')
+      ? '현재 단계의 경과 시간이 기록돼 있지 않습니다.'
+      : `현재 단계에서 기록된 경과 시간은 ${koreanHours(guidance.hoursInCurrentStage)}입니다.`)
+    if (typical) paragraphs.push('이 사고에는 통상 처리 시간을 판단할 과거 기록이 없습니다.')
   }
   if (next) paragraphs.push(guidance.checks.length
-    ? 'Start with the first applicable runbook check below, then continue in order.'
-    : 'No runbook checks match the current incident evidence.')
+    ? '아래 항목을 위에서부터 순서대로 확인하세요.'
+    : '현재 사고 기록에 해당하는 런북 확인 항목이 없습니다.')
 
-  if (!paragraphs.length) paragraphs.push('Try asking where recovery is blocked, what to check first, who owns the next check, or how long the case has been in its current stage.')
+  if (!paragraphs.length) paragraphs.push('차단 단계, 먼저 확인할 항목, 담당자 또는 경과 시간을 물어보세요.')
 
   return { paragraphs, checks: blocker || next ? guidance.checks : [], citeReadiness: blocker }
 }

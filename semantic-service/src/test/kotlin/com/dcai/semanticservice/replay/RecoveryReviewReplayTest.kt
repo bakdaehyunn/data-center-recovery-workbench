@@ -15,7 +15,7 @@ class RecoveryReviewReplayTest {
         val snapshots = steps.map { it as Map<*, *> }
         assertEquals(listOf("BLOCKED", "BLOCKED", "BLOCKED", "READY_FOR_REVIEW", "READY_FOR_REVIEW"), snapshots.map { it["status"] })
         assertEquals(listOf(null, null, null, null, "APPROVAL-001"), snapshots.map { it["approvalId"] })
-        assertEquals(listOf("VAL-001", "VAL-001-RERUN", "WO-001-SIGNOFF", "EVIDENCE-001-CLEAR", "APPROVAL-001"), snapshots.map { it["focusEvidenceId"] })
+        assertEquals(listOf("INC-001", "VAL-001-RERUN", "WO-001-SIGNOFF", "EVIDENCE-001-CLEAR", "APPROVAL-001"), snapshots.map { it["focusEvidenceId"] })
         val signed = snapshots[2]["gates"] as List<*>
         assertEquals(listOf("SATISFIED", "SATISFIED", "BLOCKED"), signed.map { (it as Map<*, *>)["state"] })
     }
