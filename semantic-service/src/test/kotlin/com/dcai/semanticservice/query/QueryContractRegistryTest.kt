@@ -4,6 +4,7 @@ import com.dcai.semanticservice.runtime.SemanticServiceComposition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.io.path.readText
 
 class QueryContractRegistryTest {
@@ -35,6 +36,18 @@ class QueryContractRegistryTest {
     }
 
     @Test
+    fun retiredAggregateQueriesAreOutsideTheRuntimeCatalog() {
+        val retired = setOf(
+            "semanticImpactSummary",
+            "semanticStageBottlenecks",
+            "semanticAssetDelaySummary",
+            "semanticZoneDelaySummary",
+            "semanticSpareWaitSummary",
+        )
+        assertTrue(registry.queryIds.intersect(retired).isEmpty())
+    }
+
+    @Test
     fun frontendCatalogMatchesAllFeatureOwnedRuntimeContracts() {
         val frontendCatalog = SemanticServiceComposition.locateRepoRoot()
             .resolve("frontend/src/semanticQueryCatalog.ts")
@@ -44,7 +57,7 @@ class QueryContractRegistryTest {
             .map { match -> match.groupValues[1] }
             .toSet()
         val featureOwnedIds = registry.queryIds.filterTo(mutableSetOf()) { queryId ->
-            registry.require(queryId).owner !in setOf(QueryOwner.INTERNAL_INSPECTION, QueryOwner.LEGACY_READ_MODEL)
+            registry.require(queryId).owner != QueryOwner.INTERNAL_INSPECTION
         }
 
         assertEquals(featureOwnedIds, frontendIds)

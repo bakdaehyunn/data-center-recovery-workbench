@@ -1,8 +1,3 @@
-# Contracts Package Placeholder
+# Contract validation
 
-Reserved for future contract loading, manifest checks, and API/version
-compatibility checks.
-
-Phase 11 adds the first implementation slice here: contract file loading and
-static validation only. It does not add runtime API behavior, graph execution,
-or service orchestration.
+This package loads versioned repository contracts and validates the declared private route surface and runtime boundaries. `QueryContractRegistry` in the query package binds approved SPARQL definitions to their result codecs and feature owners. The [service guide](../../../../../../../README.md) links to the current design and test commands.

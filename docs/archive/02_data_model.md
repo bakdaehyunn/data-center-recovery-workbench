@@ -1,5 +1,7 @@
 # Data Model
 
+> 과거 설계 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)에서 확인하세요.
+
 This document preserves the historical relational vocabulary used to explain
 source records, joins, and scoring fields. The active runtime is the
 ontology-native semantic operations platform described in the architecture and

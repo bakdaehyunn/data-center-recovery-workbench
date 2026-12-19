@@ -4,10 +4,8 @@ The runtime ontology contract is the `urn:dcai:ontology:` vocabulary in
 `ontology/modules/`. `ontology/modules/state-vocabulary.ttl` defines the
 cross-domain state separation contract.
 
-The earlier `https://example.local/` scaffold files have been moved to
-`ontology/legacy/`. They are historical reference artifacts only and are not
-loaded by `SemanticValidationEngine`. New vocabulary, mappings, fixtures, and
-shapes must not depend on those files.
+The earlier `https://example.local/` scaffold is preserved in Git history.
+`SemanticValidationEngine` loads the authoritative modules above.
 
 In the authoritative model:
 

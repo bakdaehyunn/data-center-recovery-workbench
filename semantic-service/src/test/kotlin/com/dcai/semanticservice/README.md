@@ -1,7 +1,3 @@
-# Test Package Placeholder
+# Semantic service tests
 
-Reserved for future semantic service tests.
-
-Phase 11 adds focused tests for contract loading and static validation only.
-There are still no runtime service tests because no service, controllers, graph
-clients, or DTO classes exist yet.
+The Gradle suite exercises contract validation, approved query execution and shapes, source mapping, reasoning, HTTP errors, governed audit, simulated write rollback, and query observability. See the [service guide](../../../../../../README.md) for test commands and verification records.

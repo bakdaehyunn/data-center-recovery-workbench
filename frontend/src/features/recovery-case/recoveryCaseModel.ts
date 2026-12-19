@@ -1,3 +1,4 @@
+import type { SimulationReview } from './simulationReview'
 import type { FollowUpItem } from '../recovery-queue'
 import type {
   AiProposalItem,
@@ -415,4 +416,5 @@ export type RecoveryCaseResourceOutcome =
 export type RecoveryCaseSession = {
   core: RequestDetail
   loadResources: () => Promise<RecoveryCaseResourceOutcome[]>
+  loadSimulation: () => Promise<SimulationReview | null>
 }

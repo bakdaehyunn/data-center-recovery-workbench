@@ -15,6 +15,7 @@ import com.dcai.semanticservice.query.JenaFusekiReadOnlyQueryExecutor
 import com.dcai.semanticservice.query.QueryContractRegistry
 import com.dcai.semanticservice.query.QueryResultShaper
 import java.nio.file.Path
+import com.dcai.semanticservice.simulation.UpsIngestionSimulation
 
 object PrivateSemanticEndpointComposition {
     fun createServer(
@@ -23,6 +24,7 @@ object PrivateSemanticEndpointComposition {
         fusekiConfig: FusekiReadOnlyConfig = FusekiReadOnlyConfig.fromEnvironment(),
         graphStoreConfig: FusekiGraphStoreConfig = FusekiGraphStoreConfig.fromEnvironment(),
         log: (String) -> Unit = ::println,
+        upsSimulation: UpsIngestionSimulation? = null,
     ): PrivateSemanticQueryEndpointServer {
         val manifest = ApprovedQueryCatalog(repoRoot).load()
         val registry = QueryContractRegistry.fromManifest(manifest, requireCompleteManifest = true)
@@ -57,6 +59,7 @@ object PrivateSemanticEndpointComposition {
                 ),
             ),
         )
-        return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint, aiGovernanceEndpoint, config, FusekiReadiness(fusekiConfig)::status, log)
+        return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint.takeIf { upsSimulation == null },
+            aiGovernanceEndpoint.takeIf { upsSimulation == null }, config, FusekiReadiness(fusekiConfig)::status, log, upsSimulation)
     }
 }

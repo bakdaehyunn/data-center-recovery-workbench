@@ -138,12 +138,14 @@ data class EvidenceSourceRecord(
     val assignedTeam: String? = null,
     val delayEventId: String? = null,
     val delayReason: String? = null,
+    val sourceSystemId: String? = null,
 ) : SourceRecordIdentity
 
 enum class EvidenceClass {
     TELEMETRY,
     VALIDATION,
     WORK_ORDER,
+    RECORD,
 }
 
 data class ImpactSourceRecord(

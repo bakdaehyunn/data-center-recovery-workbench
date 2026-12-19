@@ -257,7 +257,7 @@ class SourceExtractRdfMapper {
             provenanceModel.add(promotionActivity, Prov.generatedAtTime, literal(batch.importedAt))
             provenanceModel.add(promotionActivity, Dcai.hasIdentifier, batch.batchId)
             batch.allSourceRecords.forEach { record ->
-                provenanceModel.add(promotionActivity, Prov.used, sourceRecord(record.recordId))
+                provenanceModel.add(promotionActivity, Prov.used, sourceRecord(record))
             }
             generatedCanonicalResources.forEach { resource ->
                 provenanceModel.add(promotionActivity, Prov.generated, resource)
@@ -266,7 +266,7 @@ class SourceExtractRdfMapper {
         }
 
         private fun derivedFrom(resource: Resource, record: SourceRecordIdentity) {
-            canonicalModel.add(resource, Prov.wasDerivedFrom, sourceRecord(record.recordId))
+            canonicalModel.add(resource, Prov.wasDerivedFrom, sourceRecord(record))
             generatedCanonicalResources += resource
         }
 
@@ -286,11 +286,13 @@ class SourceExtractRdfMapper {
 
         private fun addSourceRecord(record: SourceRecordIdentity): Resource {
             record.requireRecord()
-            val sourceRecord = sourceRecord(record.recordId)
+            val sourceRecord = sourceRecord(record)
+            val recordSystem = sourceSystem(recordSourceId(record))
             listOf(sourceModel, provenanceModel).forEach { model ->
+                model.add(recordSystem, RDF.type, Dcai.SourceSystem)
                 model.add(sourceRecord, RDF.type, Dcai.SourceRecord)
                 model.add(sourceRecord, Dcai.hasSourceRecordId, record.recordId)
-                model.add(sourceRecord, Dcai.hasSourceSystem, sourceSystem)
+                model.add(sourceRecord, Dcai.hasSourceSystem, recordSystem)
                 model.add(sourceRecord, Dcai.hasSourcePayloadHash, record.payloadHash)
                 model.add(sourceRecord, Prov.wasGeneratedBy, importActivity)
                 model.add(sourceRecord, Prov.wasDerivedFrom, sourceExtract)
@@ -303,7 +305,11 @@ class SourceExtractRdfMapper {
 
         private fun sourceExtract(id: String) = ResourceFactory.createResource("urn:dcai:source-extract:${encode(id)}")
 
-        private fun sourceRecord(id: String) = ResourceFactory.createResource("urn:dcai:source-record:${encode(batch.sourceSystemId)}:${encode(id)}")
+        private fun sourceRecord(record: SourceRecordIdentity) =
+            ResourceFactory.createResource("urn:dcai:source-record:${encode(recordSourceId(record))}:${encode(record.recordId)}")
+
+        private fun recordSourceId(record: SourceRecordIdentity) =
+            (record as? EvidenceSourceRecord)?.sourceSystemId ?: batch.sourceSystemId
 
         private fun importActivity(id: String) = ResourceFactory.createResource("urn:dcai:import-activity:${encode(id)}")
 
@@ -372,6 +378,7 @@ class SourceExtractRdfMapper {
                 EvidenceClass.TELEMETRY -> Dcai.TelemetryEvidence
                 EvidenceClass.VALIDATION -> Dcai.ValidationEvidence
                 EvidenceClass.WORK_ORDER -> Dcai.WorkOrderEvidence
+                EvidenceClass.RECORD -> Dcai.EvidenceRecord
             }
         }
 

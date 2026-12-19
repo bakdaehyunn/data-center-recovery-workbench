@@ -1,5 +1,7 @@
 # Phase 19 Internal Response Serialization
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 This document records the Phase 19 ontology-native rewrite implementation
 slice. It adds an internal-only response serialization boundary that converts
 Phase 17 query-result envelopes and semantic errors into Phase 18-shaped

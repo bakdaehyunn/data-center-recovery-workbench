@@ -6,16 +6,18 @@ import type { SemanticRequestError } from '../../semanticQueryClient'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
-import { buildRunbookGuidance, getRunbookExcerpt, RecoveryCaseOverview, useRecoveryCase, type AvailableGuidance, type RequestDetail, type RequestSemanticContext, type RunbookCitation } from '../recovery-case'
+import { buildRunbookGuidance, getRunbookExcerpt, RecoveryCaseOverview, useRecoveryCase, SimulationDecision, SimulationEvidenceDetails, type SimulationEvidence, type AvailableGuidance, type RequestDetail, type RequestSemanticContext, type RunbookCitation } from '../recovery-case'
 
 export type RecoverySource = (
   | { kind: 'case'; incidentId: string; tab: 'overview' }
   | { kind: 'validation' | 'work-order' | 'workflow'; incidentId: string; id: string }
+  | { kind: 'simulation-evidence'; record: SimulationEvidence }
   | ({ kind: 'runbook' } & RunbookCitation)
 ) & { interactionId?: string }
 
 type Props = {
   source: RecoverySource
+  simulation?: ReturnType<typeof useRecoveryCase>['simulation']
   detail: RequestDetail | null
   notice?: string
   failure?: SemanticRequestError | null
@@ -26,17 +28,17 @@ type Props = {
   onClose: () => void
 }
 
-export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: Exclude<RecoverySource, { kind: 'runbook' }>; focusOnOpen: boolean; onClose: () => void }) {
-  const { detail, semantic, error, loading, failure, resourceFailures, refresh } = useRecoveryCase(source.incidentId, 'evidence', source.interactionId)
+export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: Exclude<RecoverySource, { kind: 'runbook' | 'simulation-evidence' }>; focusOnOpen: boolean; onClose: () => void }) {
+  const { detail, simulation, semantic, error, loading, failure, resourceFailures, refresh } = useRecoveryCase(source.incidentId, 'evidence', source.interactionId)
   const recordFailure = source.kind === 'workflow' ? resourceFailures.timeline : resourceFailures.evidence
   const requestFailure = failure ?? recordFailure
-  return <RecoverySourcePanel source={source} detail={loading || error || recordFailure ? null : detail} semantic={semantic}
+  return <RecoverySourcePanel source={source} simulation={simulation} detail={loading || error || recordFailure ? null : detail} semantic={semantic}
     guidance={detail ? getGuidance(detail) : null} notice={loading ? '사고를 불러오는 중입니다…' : undefined}
     failure={requestFailure} retry={!loading && (error || recordFailure) ? refresh : undefined}
     focusOnOpen={focusOnOpen} onClose={onClose} />
 }
 
-export function RecoverySourcePanel({ source, detail, notice, failure, retry, semantic, guidance, focusOnOpen, onClose }: Props) {
+export function RecoverySourcePanel({ source, simulation, detail, notice, failure, retry, semantic, guidance, focusOnOpen, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const panel = useRef<HTMLElement>(null)
 
@@ -45,10 +47,10 @@ export function RecoverySourcePanel({ source, detail, notice, failure, retry, se
     if (focusOnOpen) heading.current?.focus({ preventScroll: true })
   }, [source, focusOnOpen])
 
-  const title = source.kind === 'case' ? 'Recovery case'
+  const title = source.kind === 'simulation-evidence' ? 'Source evidence' : source.kind === 'case' ? 'Recovery case'
     : source.kind === 'validation' ? 'Validation record'
       : source.kind === 'work-order' ? 'Work order' : source.kind === 'workflow' ? 'Workflow record' : 'Runbook section'
-  const fullCaseUrl = source.kind === 'runbook' ? null
+  const fullCaseUrl = source.kind === 'runbook' || source.kind === 'simulation-evidence' ? null
     : `/recovery-cases/${encodeURIComponent(source.incidentId)}${source.kind === 'case' ? '' : `?tab=${source.kind === 'validation' ? 'evidence' : 'recovery'}`}`
 
   return (
@@ -63,7 +65,9 @@ export function RecoverySourcePanel({ source, detail, notice, failure, retry, se
         </div>
       </header>
       <div className="recovery-source-content">
-        {source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : retry ? (
+        {source.kind === 'simulation-evidence' ? (
+          <><p className="source-identifier">{source.record.id}</p><SimulationEvidenceDetails record={source.record} /></>
+        ) : source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : retry ? (
           <RecoveryRequestFailure message="사고 근거를 조회할 수 없습니다." failure={failure} interactionId={source.interactionId} retry={retry} />
         ) : !detail ? <p role="status">{notice ?? '사고 근거를 불러올 수 없습니다.'}</p> : source.kind === 'case' ? (
           <>
@@ -73,6 +77,7 @@ export function RecoverySourcePanel({ source, detail, notice, failure, retry, se
               <div><dt>Recovery</dt><dd>{koreanValue(detail.restore_readiness.status)}</dd></div>
               {detail.restore_readiness.summary ? <div><dt>Recorded readiness</dt><dd><EvidenceText source={detail.restore_readiness.summary} /></dd></div> : null}
             </dl>
+            {simulation ? <SimulationDecision review={simulation} /> : null}
             <details>
               <summary>Case details</summary>
               <RecoveryCaseOverview detail={detail} semantic={semantic} />

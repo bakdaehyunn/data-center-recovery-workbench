@@ -75,7 +75,7 @@ internal object RecoveryReviewReplay {
     private fun record(id: String, kind: EvidenceKind, time: String, actor: String, title: String, original: String) =
         ReplayEvidence(id, kind, Instant.parse(time), actor, title, original)
 
-    private val policy = record("RB-UPS-RECOVERY-001@1.0.0#3", EvidenceKind.POLICY, "2026-06-08T22:00:00Z", "Data Center Operations",
+    val policy = record("RB-UPS-RECOVERY-001@1.0.0#3", EvidenceKind.POLICY, "2026-06-08T22:00:00Z", "Data Center Operations",
         "UPS recovery review and approval policy", "Confirm A and B inputs at every affected rack, sign off the specific passing check, and verify that UPS alarms are clear during the observation window. Record final recovery approval separately.")
     private val incident = RecoveryEvent.Opened(record("INC-001", EvidenceKind.INCIDENT, "2026-06-08T22:00:00Z", "Data Center Operations",
         "UPS A failure leaves GPU racks on one power feed", "UPS A lost output in GPU Hall A. All four affected racks stayed online on feed B, but lost power redundancy. The incident entered Validation at 22:00 UTC."))
@@ -103,6 +103,8 @@ internal object RecoveryReviewReplay {
         Triple("Power stability confirmed", "경보와 전원 상태 확인이 끝났어. 이제 정상 운영 복귀가 가능해?", baseline + rerun + signoff + clear),
         Triple("Recovery approval recorded", "정상 운영 복귀 승인 기록이 있어?", baseline + rerun + signoff + clear + approval),
     )
+
+    fun sourceEvents(): List<RecoveryEvent> = baseline + listOf(rerun, signoff, clear, approval)
 
     fun payload() = mapOf(
         "incidentId" to "INC-001",

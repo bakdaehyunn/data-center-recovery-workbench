@@ -27,15 +27,6 @@ export function PageHeader({ eyebrow, title, description, actions }: {
   )
 }
 
-export function SectionHeading({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
-  return (
-    <div className="section-heading">
-      <div><h2>{title}</h2>{description ? <p>{description}</p> : null}</div>
-      {action}
-    </div>
-  )
-}
-
 export function Metric({ label, value, detail, tone = 'neutral', icon }: {
   label: string
   value: ReactNode

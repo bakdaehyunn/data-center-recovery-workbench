@@ -1,13 +1,3 @@
-# Contract Resource Placeholder
+# Contract resource manifest
 
-This directory reserves the future service contract resource boundary.
-
-Canonical Phase 8-9 contract artifacts remain at:
-
-- `semantic-service/boundary-contract.ttl`
-- `semantic-service/openapi.semantic-service.yaml`
-- `semantic-service/api-dtos.md`
-
-Phase 10 adds `semantic-service-contracts.ttl` as a parseable manifest that
-points back to those contracts. It does not copy contracts into packaged
-resources or run code generation.
+`semantic-service-contracts.ttl` identifies the tracked contract artifacts used by static validation. The [service guide](../../../../README.md) links to the current HTTP contracts and verification instructions.

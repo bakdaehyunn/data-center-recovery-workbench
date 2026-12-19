@@ -1,5 +1,7 @@
 # Synthetic Operating Assumptions
 
+> 과거 설계 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)에서 확인하세요.
+
 This document records design assumptions used to construct a portfolio
 prototype. It is not evidence of interviews, customer discovery, field trials,
 or measured business impact.

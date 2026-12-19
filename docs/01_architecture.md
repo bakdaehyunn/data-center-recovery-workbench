@@ -1,122 +1,98 @@
-# Architecture
+# Data Center Recovery Workbench 시스템 설계
 
-## Flow
+이 문서는 현재 시스템 구조와 운영 확장의 기준이다. 대상은 상용 데이터센터의 24시간 교대 관제다. 운영자는 설비감시 시스템에서 경보를 받은 뒤 이 앱에서 영향 범위, 복구 차단 조건, 담당자와 근거를 확인한다. 보고 있는 상태를 다음 교대조에 인계할 수 있도록 판단 시각과 원본 기록을 연결한다.
 
-```text
-scattered AI infrastructure source records
-  -> source-to-canonical RDF mappings
-  -> named RDF graphs in Fuseki/TDB2
-  -> OWL/RDFS ontology modules
-  -> SHACL validation gates
-  -> approved read-only SPARQL queries
-  -> Kotlin/JVM semantic-service
-  -> React semantic operations workbench
+대표 사례 `INC-001`은 GPU Hall A의 UPS A 출력 상실이다. 영향받은 GPU 랙 4개는 B측 전원으로 계속 가동되고, 수리 후에는 A/B 전원 재검증, 작업지시 서명, 경보 해소와 전원 안정성 확인, 승인 기록을 차례로 확인한다. 기간과 상태 기준은 데모 런북의 값이다.
+
+## 1. 구현 기준선
+
+| 범위 | 현재 로컬에서 확인할 수 있는 기능 | 수집 시뮬레이션에서 확인하는 동작 |
+| --- | --- | --- |
+| 수집과 저장 | 합성 CSV·properties를 수동으로 적재하고, RDF 매핑과 SHACL·출처 검사를 통과한 그래프를 Fuseki에 반영한다. | 정상·중단 시나리오에서 합성 이벤트가 원천별로 시간차를 두고 도착한다. |
+| 사고 조회 | 채팅·대기 목록·상세가 승인된 SPARQL 질의를 사용한다. `INC-001` 기본 데이터는 최초 검증 실패와 작업지시 서명 대기를 담는다. | 같은 조회 경로에서 게시 리비전별 현재 검증·서명·운영 확인·승인 상태를 사용한다. |
+| 복구 재생 | **Recovery Replay**의 읽기 전용 API가 5개 합성 스냅샷을 평가한다. | 해당 판단 규칙을 수집된 유효 근거에도 적용한다. 시뮬레이션 결과는 **Recovery Chat**과 **Recovery Case**에서 검증한다. |
+| 운영 진단 | Kotlin 생존·Fuseki 준비 상태, 요청 ID, JSON 로그, 조회 시간 제한, 실패 안내와 재시도가 있다. | 원천별 수집 지연, 게시 실패, 데이터 최신성을 같은 사고 흐름에서 확인한다. |
+| 운영 범위 | 비공개 로컬 HTTP, 합성 자료, 로컬 감사 이력이다. | 실제 원천 연동·사내 인증·운영 배포는 현장 접속과 요구사항이 확보된 뒤 검증한다. |
+
+로컬 관측 실험은 수행했다. 자동 실서비스 관제·알림, 실제 데이터센터 연동, 운영 가용성과 업무 개선 효과는 검증 전이다. [관측과 검증 결과](06_verification_plan.md) · [구현 근거](capability_truth_ledger.md)
+
+## 2. 런타임과 데이터 흐름
+
+```mermaid
+flowchart LR
+    A["합성 원천 파일 · 시간차 이벤트"] --> B["Kotlin 입력 모델 · RDF 매핑"]
+    B --> C["SHACL · 출처 검증"]
+    C --> D["Fuseki / TDB2 · 원천 / 표준 / 출처 그래프"]
+    D --> E["결정적 추론 · 판단과 근거"]
+    D --> F["승인된 SPARQL · 비공개 Kotlin API"]
+    E --> F
+    F --> G["React · 채팅 / 대기 목록 / 사고 상세 / 근거 패널"]
 ```
 
-The RDF graph store is the source of truth. The semantic-service is the
-controlled application boundary over approved query IDs, typed result
-envelopes, provenance, and semantic error contracts.
+- **데이터 모델**에서 사고는 시설·구역·자산과 연결한다. 워크플로 이벤트, 검증, 작업지시와 영향 관측은 각각의 기록 ID·수집 시각·출처로 추적한다. 영향 수치와 기록이 비어 있으면 미기록으로 표시한다. 현재 단계는 원천 기록의 값이고, 워크플로 이력은 사고가 어떻게 진행됐는지 보여준다.
+- **출처와 품질**을 유지하기 위해 원천·표준·출처·추론 그래프를 분리한다. RDF에는 출처 ID와 페이로드 해시를 연결하고 합성 입력 원문은 파일에 남긴다. 수집·반영·추론 결과는 각각 자기 검증을 통과해야 한다. 기존 관리 그래프 쓰기는 실패 시 스냅샷 복구를 시도한다. 동시 조회가 일관된 리비전을 사용하는 방법은 4절의 요건을 따른다.
+- **추론과 조회**는 복구 준비 여부, 차단·신뢰 이슈와 명시된 직접 의존성·영향을 제공한다. 다중 홉 추적을 구현한 범위로 해석하지 않는다. 대기 목록의 선택적 순위·점수·추천 값은 기록된 자료에 의존하며, 채팅의 우선 검토 표는 기록된 우선순위와 위험 추정 용량을 사용한다.
+- **Kotlin API**는 승인된 쿼리 ID와 타입 계약을 사용하며, 브라우저는 RDF 스토어에 직접 접속하지 않는다. 로컬 조치와 리뷰는 정책에 맞는 감사 이력을 남긴다. 운영 작업지시·설비 제어·실제 승인은 현장 원천 시스템의 책임이다. [API 계약](04_api.md)
 
-## Source System Integration Model
+## 3. 운영 화면과 판단 계약
 
-The project models source families that are commonly fragmented in AI data
-center operations:
+| 화면 | 운영자가 하는 일 |
+| --- | --- |
+| **Recovery Chat** `/` | 시급한 사고를 찾고, 번호를 생략한 후속 질문으로 같은 사고의 차단·지연·다음 조치를 확인한다. 영어·한국어 질문은 같은 근거 조회를 사용한다. |
+| **Recovery Queue** `/recovery-queue` · **Recovery Case** `/recovery-cases/:incidentId` | 사고와 영향 범위를 선택하고 검증·작업지시·의존성과 출처를 확인한다. |
+| **Evidence** | 사고·검증·작업지시·워크플로·런북 인용을 오른쪽에서 확인한다. 패널 닫기와 재시도 중 대화·입력 내용을 보존한다. |
+| **Recovery Replay** `/recovery-replay` | 기본 데이터와 독립적으로 UPS 사고의 5개 판단 시점을 비교한다. |
+| **Review Inbox** · **Platform Status** | 로컬 감사·검토 기록과 그래프 반영·품질 상태를 확인한다. |
 
-| Source family | Canonical semantic target | Operational question answered | Trust risk |
-| --- | --- | --- | --- |
-| Incident export | `dcai:InfrastructureIncident` | Which source-provided stage and asset are recorded? | Missing required fields, stale current stage, duplicate source incident |
-| Workflow event export | workflow stages and event records | Which events were recorded and when? | Missing stage evidence, duplicate event, mismatch with source-provided current stage |
-| Facility work orders | `dcai:WorkOrderEvidence` | Who owns repair work and whether work is waiting, started, or complete? | Work order without incident, waiting state without spare evidence |
-| Spare and inventory context | work-order spare fields and blocker findings | Is the blocker stock, critical spare availability, or vendor dispatch? | Out-of-stock spare, missing required spare link |
-| Vendor ETA context | impact/vendor state fields | Is external recovery late, confirmed, or not required? | ETA in the past without missed status, event/snapshot mismatch |
-| Telemetry | `dcai:TelemetryEvidence` | Is thermal, power, or redundancy exposure supported by monitoring evidence? | Alert without known asset, thermal breach without abnormal reading |
-| Validation and impact | `dcai:ValidationEvidence` and `dcai:ImpactObservation` | Is return-to-service safe, and how much rack/GPU/capacity exposure remains? | Validation before completed work, stale or missing impact snapshot |
-| Infrastructure topology | dependency paths and dependency impact findings | Which upstream power, cooling, telemetry, or redundancy assets does an affected asset depend on? | Missing asset reference, invalid dependency type, stale topology extract |
+메뉴·버튼·항목명은 영어로 표시한다. 채팅과 재생의 설명·상태 값·데모 근거는 한국어로 표시하고, **Original text**에서 원문을 확인한다. ID와 문서 버전·절·시각을 유지한다. Codex CLI는 내보낸 동일 근거에 대한 답변 비교에 사용한다.
 
-These are source families within one local recorded connector format, not real
-heterogeneous connectors. Accepted rows are mapped into canonical RDF with
-source-record provenance. Provenance contains source identity, record IDs, and
-payload hashes; complete CSV payloads remain in the recorded files. Graph
-promotion requires parseable RDF, SHACL conformance, and provenance links.
+**합성 수집 시나리오의 공통 판단 계약**은 사고 ID, 판단 기준 시각과 리비전, 적용 정책, 조건별 상태·역할·근거 ID, 최종 승인 참조를 전달한다. 워크플로 경과·지연의 산정 기준은 유효한 버전의 런북에서 찾고, 지연 사유는 같은 워크플로에 연결된 운영 기록에서 찾는다. 근거에 없는 사고 원인이나 통상 처리 시간을 추정하지 않는다.
 
-## Runtime Responsibilities
+- **검증과 서명**은 검증 ID, 사고·설비 범위, 결과, 시각과 담당자 및 대체 관계를 명시한다. 현재 통과한 검증을 참조한 서명만 유효하다. 수리 작업 완료는 별도 사실이다.
+- **운영 확인과 승인**은 경보 해소와 전원 안정성 확인을 평가한다. 조건이 충족되면 복구 검토 가능으로, 근거를 참조하는 승인 기록까지 유효하면 승인 확인으로 표시한다. 새 검증으로 이전 결과가 대체되거나 경보가 재발하면 이전 승인 효력을 재평가한다.
+- **근거 부족**은 기록 대기, 원천 연결 실패, 만료, 충돌을 구분한다. 조회 중단 또는 데이터 경합으로 현재 상태를 확인할 수 없으면 최신 복구 판단을 유보하고 마지막 확인 시각을 남긴다. 앞선 답변은 해당 시점의 질의 결과로 남는다.
 
-- Fuseki/TDB2 stores persistent named RDF graphs.
-- OWL/RDFS modules define the domain vocabulary.
-- SHACL shapes validate canonical, evidence, topology, provenance, reasoning,
-  and AI interaction contracts.
-- Approved SPARQL files under `queries/` define read models.
-- `queries/manifest.ttl` supplies approved definitions; the Kotlin
-  `QueryContractRegistry` is the runtime authority that binds each definition
-  to its codec, owner, endpoint exposure, and paging policy.
-- The Kotlin/JVM semantic-service loads contracts, reads Fuseki graphs,
-  executes approved read-only SPARQL, shapes typed envelopes, serializes
-  semantic responses, and rejects unapproved query IDs.
-- The React semantic operations workbench preserves the follow-up workflow UX while reading from
-  the semantic-service private endpoint.
-- One cached semantic validation engine loads ontology superclass data once and
-  caches explicit shape profiles; domain gates retain their provenance and
-  policy checks.
-- Neutral ontology vocabulary and managed graph/identifier policies live under
-  `ontology` and `graph`, rather than under ingestion or feature packages.
-- The local CLI composes typed runtime operations and executes them through
-  `SemanticServiceWorkflow`; service/plan pairs are not nullable. CLI parsing,
-  composition, reporting, loopback HTTP transport, pagination, and JSON writing
-  are separate boundaries.
-- Static contract validation parses OpenAPI path metadata and checks implemented
-  private routes against runtime route constants; marker checks are no longer
-  the only API/spec enforcement.
+## 4. UPS 사고의 시간차 수집
 
-## Design Choices
+**정상 수집과 검증 원천 중단 두 시나리오**를 설계 범위로 둔다. 한 로컬 실행에 수집기 한 개와 전용 Fuseki 데이터셋을 사용한다. 수집기는 기존 비공개 API와 같은 프로세스에서 작동한다. 초기 데이터에는 시설·자산·A/B 전원 연결만 넣고 사고·수리·검증 기록은 해당 시점에 공급한다. 기본 로컬 데모의 데이터셋은 별도다.
 
-### RDF as Runtime Authority
+### 원천 이벤트와 진행
 
-The old relational backend has been removed from the active source tree.
-Current product reads must come from named graphs and approved semantic-service
-queries.
+| 계약 | 규칙 |
+| --- | --- |
+| 식별과 순서 | `sourceSystem`·`sourceRecordId`·`recordVersion` 조합으로 중복을 판별한다. 내용이 같은 재전송은 한 건으로 처리하고, 같은 키에 내용이 다르면 격리하고 해당 판단을 유보한다. 늦게 도착한 구버전은 이력에 남긴다. |
+| 관계와 시각 | `incidentId`·`assetIds`·`kind`·`payload`·`references` 및 `occurredAt`·`deliverAt`·`receivedAt`을 유지한다. 검증 대체, 서명 및 승인 대상은 ID로 연결한다. |
+| 원천 상태 | 원천별 마지막 성공 시각과 배달 위치를 추적한다. 이벤트 없는 성공과 연결 실패를 구분한다. 재개하면 대기 중인 기록을 재전송한다. |
+| 진행 방식 | 같은 시계를 사용하는 자동 진행과 한 단계씩 진행하는 개발용 수동 실행을 제공한다. 초기 로컬 시험값은 원천 확인 간격 5초, 최신성 허용 시간 15초다. 수동 중단 단계에서도 마지막 성공에서 허용 시간을 넘긴 상태를 재현한다. |
 
-This is an implementation choice, not a benchmark result. A relational design
-could represent the same domain. The graph model is useful here because direct
-dependencies, source derivations, explicit versus inferred facts, and SHACL
-shape constraints are first-class edges/contracts consumed by SPARQL. The
-repository has not measured graph-versus-relational latency, storage cost,
-operational complexity, or maintainability, so it does not claim that RDF is
-universally or empirically superior to PostgreSQL.
+### 한 시점의 조회 결과 게시
 
-### Approved Query Boundary
+현재 쿼리는 관리 그래프 접두어로 여러 그래프를 읽는다. 따라서 전용 데이터셋에 **같은 사고의 현재 조회 그래프 세트 하나**를 둔다. 과거 이벤트는 원천 일정 파일에 남긴다. 재실행은 동일한 파일의 버전과 저장한 완료 단계가 일치할 때 이어진다. 정해진 합성 원천 파일과 마지막으로 완료한 단계 번호로 수신 이력을 재구성한다. 이벤트를 누적해 다음 입력을 만든 후 관계·SHACL 검증과 판단 계산을 모두 완료하고 게시한다.
 
-The service executes query IDs, not arbitrary browser-supplied SPARQL. This
-keeps graph access inspectable, testable, and safe for a future private API.
+- 수집 반영은 같은 프로세스의 쓰기 제어를 사용한다. 완결된 그래프 세트와 판단을 검증한 뒤 리비전을 공개한다. 한 질문이나 오른쪽 패널이 여러 HTTP 응답을 합치면 리비전을 비교한다. 섞이면 한 번 다시 조회하고, 계속 불일치하면 **Retry**를 표시한다.
+- 반영 실패 시 배달 위치는 넘기지 않는다. 성공적으로 복원된 이전 버전은 마지막 확인 이력으로 사용한다. 되돌리기 실패 또는 반영 중 종료 시에는 게시를 중단하고, 저장한 이벤트를 바탕으로 복구·검증한 다음 조회를 재개한다.
+- 여러 API 인스턴스를 운영하는 단계에서는 프로세스 내부 제어를 대신할 공유 리비전 게시·조회 계약이 필요하다. 여러 JVM에서 동일 TDB2 디렉터리를 공유하는 방식은 피하고, API는 Fuseki 경계를 통해 접근한다.
 
-### Frontend Feature Boundary
+### 단계별 기대 판단
 
-Recovery Queue, Recovery Case, Review Inbox, and Platform Status own their
-models and repositories. Cross-feature consumers use public feature entry
-points, while ESLint rejects imports into another feature's internals. Semantic
-responses are validated at runtime, including query identity, provenance,
-paging totals, and query-specific required record fields.
+| 도착한 기록 | 현재 판단과 인용 |
+| --- | --- |
+| UPS A 경보와 B측 가동·영향 랙 4개 | 이중화 상실로 차단. 경보와 랙 전원 기록을 표시한다. |
+| `VAL-001` 검증 실패, `WO-001` 수리 완료 | 시설 전기팀의 A/B 재검증 대기. 검증과 작업지시를 표시한다. |
+| `VAL-001-RERUN`으로 최초 검증 대체 | 재검증 통과, Site Reliability 서명 대기. 통과한 결과를 인용한다. |
+| `WO-001-SIGNOFF`가 해당 검증을 참조 | 서명 완료. 경보 해소·전원 안정성 확인이 남아 있으면 차단을 유지한다. |
+| `EVIDENCE-001-CLEAR` | 검토 가능. 최종 승인 대기다. |
+| `APPROVAL-001`이 검증·서명·운영 확인을 참조 | 승인 기록과 판단에 쓰인 근거·승인자·시각을 확인한다. |
 
-Recovery Case additionally separates its resource repository, typed model,
-semantic mappers, and lifecycle hook. Missing numeric or categorical facts stay
-nullable/unknown through mapping and presentation instead of becoming zero or
-a successful state.
+중단 시나리오는 수리 완료 뒤 시설 검증 원천만 끊는다. “수리 완료. 시설 검증 원천의 최신 상태를 확인할 수 없습니다”와 마지막 성공 시각을 보여준다. 원천을 다시 연결하면 대기한 검증을 받고 새 판단을 게시한다. 앞선 채팅 답변은 유지한다.
 
-### Provenance as Product Data
+## 5. 관측, 검증, 도입 결정
 
-Follow-up rows, evidence details, trust findings, topology dependencies, and
-reasoning outputs carry graph/source provenance so operators can see why a
-decision is trusted or needs review.
+- `/health/live`는 Kotlin HTTP 응답을, `/health/ready`는 설정된 Fuseki에 대한 제한 시간 있는 읽기를 확인한다. **Platform Status**는 그래프의 데이터 상태를 읽는다. 실제 복구 화면 가용성은 `INC-001`과 기대 근거가 조회되는지 별도로 확인한다.
+- 한 사용자 동작의 **Interaction ID**로 관련 API 호출을 묶고, **Request ID**로 Kotlin 응답과 개별 Fuseki 호출 로그를 연결한다. HTTP 전체 시간, Fuseki 호출 수·시간, 오류 종류를 기록하며 질문 본문·원문·쿼리 파라미터는 로그에 저장하지 않는다. 코드의 구현 계약은 [API 계약](04_api.md)에 있다.
+- 수집 시뮬레이션은 **같은 질문에서 단계별 판단과 인용 일치**, **수집 중단 중 승인 유보와 재개 후 신규 기록 반영**, **재전송·구버전·게시 실패·재시작 시 일관성**을 검증하면 완료다. 측정 명령, 기존 기준선과 시나리오별 통과 기준은 [검증 및 운영 진단](06_verification_plan.md)에 있다.
+- **Kubernetes**는 야간 사고 대응 중 API 교체·중단에도 조회가 이어져야 한다는 요구로 평가한다. 같은 사고 조회를 계속 보내면서 오류 건수와 중단 시간을 비교한다. Fuseki 중단·복원은 별도 실험으로 다룬다.
+- **Redis**는 반복 조회가 Fuseki 부하를 주도할 때 후보로 검토한다. 호출 수와 응답 시간, 신규 근거 반영의 정확성을 함께 비교한다. 최종 복구 판단에는 최신 원천 근거가 필요하다.
+- 현장 배포 전에는 실제 원천의 인증된 연결, 사내 로그인과 권한·감사, 로그 수집과 당직 알림, 영속 저장소 백업·복원, 운영팀이 허용하는 중단 시간과 데이터 최신성 기준을 검증한다. 로컬 측정값은 운영 SLO로 사용하지 않는다.
 
-### Bounded reasoning
-
-The current reasoner derives restore-readiness, blocker, trust, direct
-dependency-exposure, and direct blast-radius findings. Dependency logic follows
-one explicit edge only. It does not reconstruct current incident stage, derive
-queue rank/score/recommended-action facts, or traverse multi-hop topology.
-
-### Follow-Up Workflow First
-
-The UI should not become an ontology diagram for its own sake. It exposes
-semantic evidence where it supports the field decision: which incident to chase
-next, what is blocking recovery, whether impact evidence is trustworthy, and
-which dependencies increase operational exposure.
+[로컬 실행](../README.md#로컬에서-실행하기) · [추가 합성 사례](10_operational_case_study.md)

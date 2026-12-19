@@ -28,7 +28,7 @@ dcai-release:2026-09-state-semantics-hardening-v1
     <../../shapes/state-vocabulary.ttl>,
     <../../shapes/topology-integrity.ttl>,
     <../../queries/read-model/semantic_dashboard_overview.select.rq>,
-    <../../queries/read-model/semantic_impact_summary.select.rq>,
+    <../../docs/archive/retired-semantic-impact-summary.select.rq>,
     <../../semantic-service/src/main/kotlin/com/dcai/semanticservice/ingestion/SourceExtract.kt>,
     <../../semantic-service/src/main/kotlin/com/dcai/semanticservice/ingestion/SourceExtractRdfMapper.kt>,
     <../../semantic-service/src/main/kotlin/com/dcai/semanticservice/ontology/OntologyVocabulary.kt>,

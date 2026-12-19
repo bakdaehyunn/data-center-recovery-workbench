@@ -1,5 +1,7 @@
 # Ontology-Native Runtime Cutover Progress
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 ## Current Status
 
 The ontology-native semantic-service now owns the first private read-model

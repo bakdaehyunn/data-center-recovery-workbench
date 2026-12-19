@@ -1,5 +1,7 @@
 # Semantic Analytics Control Layer
 
+> 과거 설계 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)에서 확인하세요.
+
 The analytics control layer is now expressed as ontology modules, SHACL
 contracts, approved SPARQL read models, and Kotlin result envelopes.
 

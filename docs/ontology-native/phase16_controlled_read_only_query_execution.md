@@ -1,5 +1,7 @@
 # Phase 16 Controlled Read-only Query Execution
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 This document records the Phase 16 ontology-native rewrite implementation
 slice. It adds controlled read-only query execution over fixture-loaded Fuseki
 named graphs through the runnable Kotlin/JVM semantic service.

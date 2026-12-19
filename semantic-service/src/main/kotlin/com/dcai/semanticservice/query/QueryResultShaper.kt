@@ -27,13 +27,8 @@ class QueryResultShaper(
             QueryResultCodec.PLATFORM_STATUS -> shapePlatformStatus(report, definition)
             QueryResultCodec.FILTER_METADATA -> shapeFilterMetadata(report, definition)
             QueryResultCodec.FOLLOW_UP_DETAIL -> shapeFollowUpDetail(report, definition)
-            QueryResultCodec.IMPACT_SUMMARY -> shapeImpactSummary(report, definition)
             QueryResultCodec.TOPOLOGY_DEPENDENCIES -> shapeTopologyDependencies(report, definition)
             QueryResultCodec.TRUST_FINDINGS -> shapeTrustFindings(report, definition)
-            QueryResultCodec.STAGE_BOTTLENECKS -> shapeStageBottlenecks(report, definition)
-            QueryResultCodec.ASSET_DELAY_SUMMARY -> shapeAssetDelaySummary(report, definition)
-            QueryResultCodec.ZONE_DELAY_SUMMARY -> shapeZoneDelaySummary(report, definition)
-            QueryResultCodec.SPARE_WAIT_SUMMARY -> shapeSpareWaitSummary(report, definition)
             QueryResultCodec.VALIDATION_SUMMARY -> shapeValidationSummary(report, definition)
             QueryResultCodec.INCIDENT_EVIDENCE -> shapeIncidentEvidence(report, definition)
             QueryResultCodec.INCIDENT_TIMELINE -> shapeIncidentTimeline(report, definition)
@@ -305,31 +300,6 @@ class QueryResultShaper(
         )
     }
 
-    private fun shapeImpactSummary(
-        report: QueryExecutionReport,
-        definition: ApprovedQueryDefinition,
-    ): ImpactSummaryEnvelope {
-        return ImpactSummaryEnvelope(
-            queryId = report.queryId,
-            records = report.rows.map { row ->
-                ImpactSummaryRecord(
-                    graphUri = row.required("graph"),
-                    impactObservationCount = row.requiredInt("impactObservationCount"),
-                    incidentCount = row.requiredInt("incidentCount"),
-                    capacityRiskKw = row.requiredDouble("capacityRiskKw"),
-                    affectedGpuCount = row.requiredInt("affectedGpuCount"),
-                    trustFindingCount = row.requiredInt("trustFindingCount"),
-                    affectedRackCount = row.optionalInt("affectedRackCount"),
-                    thermalBreachMinutes = row.optionalInt("thermalBreachMinutes"),
-                    redundancyLostIncidentCount = row.optionalInt("redundancyLostIncidentCount"),
-                    vendorEtaMissedCount = row.optionalInt("vendorEtaMissedCount"),
-                    mitigatedIncidentCount = row.optionalInt("mitigatedIncidentCount"),
-                )
-            },
-            provenance = provenance(definition),
-        )
-    }
-
     private fun shapeTopologyDependencies(
         report: QueryExecutionReport,
         definition: ApprovedQueryDefinition,
@@ -379,108 +349,6 @@ class QueryResultShaper(
         return TrustFindingsEnvelope(
             queryId = report.queryId,
             records = records,
-            provenance = provenance(definition),
-        )
-    }
-
-    private fun shapeStageBottlenecks(
-        report: QueryExecutionReport,
-        definition: ApprovedQueryDefinition,
-    ): StageBottlenecksEnvelope {
-        return StageBottlenecksEnvelope(
-            queryId = report.queryId,
-            records = report.rows.map { row ->
-                StageBottleneckRecord(
-                    graphUri = row.required("graph"),
-                    stageUri = row.required("stage"),
-                    stageLabel = row.optional("stageLabel"),
-                    incidentCount = row.requiredInt("incidentCount"),
-                    delayedCount = row.optionalInt("delayedCount"),
-                    avgDurationHours = row.optionalDouble("avgDurationHours"),
-                    p90DurationHours = row.optionalDouble("p90DurationHours"),
-                    totalDelayHours = row.optionalDouble("totalDelayHours"),
-                    sourceRecordUri = row.required("sourceRecord"),
-                )
-            },
-            provenance = provenance(definition),
-        )
-    }
-
-    private fun shapeAssetDelaySummary(
-        report: QueryExecutionReport,
-        definition: ApprovedQueryDefinition,
-    ): AssetDelaySummaryEnvelope {
-        return AssetDelaySummaryEnvelope(
-            queryId = report.queryId,
-            records = report.rows.map { row ->
-                AssetDelaySummaryRecord(
-                    graphUri = row.required("graph"),
-                    assetUri = row.required("asset"),
-                    assetId = row.required("assetId"),
-                    zoneUri = row.required("zone"),
-                    zoneId = row.required("zoneId"),
-                    incidentCount = row.requiredInt("incidentCount"),
-                    impactObservationCount = row.requiredInt("impactObservationCount"),
-                    capacityRiskKw = row.requiredDouble("capacityRiskKw"),
-                    affectedGpuCount = row.requiredInt("affectedGpuCount"),
-                    delayedIncidentCount = row.optionalInt("delayedIncidentCount"),
-                    repeatFailureCount = row.optionalInt("repeatFailureCount"),
-                    totalDurationHours = row.optionalDouble("totalDurationHours"),
-                    avgDurationHours = row.optionalDouble("avgDurationHours"),
-                    topFailureMode = row.optional("topFailureMode"),
-                    sourceRecordUri = row.required("sourceRecord"),
-                )
-            },
-            provenance = provenance(definition),
-        )
-    }
-
-    private fun shapeZoneDelaySummary(
-        report: QueryExecutionReport,
-        definition: ApprovedQueryDefinition,
-    ): ZoneDelaySummaryEnvelope {
-        return ZoneDelaySummaryEnvelope(
-            queryId = report.queryId,
-            records = report.rows.map { row ->
-                ZoneDelaySummaryRecord(
-                    graphUri = row.required("graph"),
-                    zoneUri = row.required("zone"),
-                    zoneId = row.required("zoneId"),
-                    assetCount = row.requiredInt("assetCount"),
-                    incidentCount = row.requiredInt("incidentCount"),
-                    impactObservationCount = row.requiredInt("impactObservationCount"),
-                    capacityRiskKw = row.requiredDouble("capacityRiskKw"),
-                    affectedGpuCount = row.requiredInt("affectedGpuCount"),
-                    delayedIncidentCount = row.optionalInt("delayedIncidentCount"),
-                    criticalIncidentCount = row.optionalInt("criticalIncidentCount"),
-                    totalDurationHours = row.optionalDouble("totalDurationHours"),
-                    topBottleneckStage = row.optional("topBottleneckStage"),
-                    sourceRecordUri = row.required("sourceRecord"),
-                )
-            },
-            provenance = provenance(definition),
-        )
-    }
-
-    private fun shapeSpareWaitSummary(
-        report: QueryExecutionReport,
-        definition: ApprovedQueryDefinition,
-    ): SpareWaitSummaryEnvelope {
-        return SpareWaitSummaryEnvelope(
-            queryId = report.queryId,
-            records = report.rows.map { row ->
-                SpareWaitSummaryRecord(
-                    graphUri = row.required("graph"),
-                    stageUri = row.required("stage"),
-                    stageLabel = row.optional("stageLabel"),
-                    incidentCount = row.requiredInt("incidentCount"),
-                    recoveryBlockerCount = row.requiredInt("recoveryBlockerCount"),
-                    totalWaitHours = row.optionalDouble("totalWaitHours"),
-                    avgWaitHours = row.optionalDouble("avgWaitHours"),
-                    stockStatus = row.optional("stockStatus"),
-                    sourceRecordUri = row.required("sourceRecord"),
-                )
-            },
             provenance = provenance(definition),
         )
     }

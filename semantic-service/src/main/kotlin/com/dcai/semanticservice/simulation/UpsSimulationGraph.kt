@@ -1,0 +1,140 @@
+package com.dcai.semanticservice.simulation
+
+import com.dcai.semanticservice.graph.ManagedGraphWriteCoordinator
+import com.dcai.semanticservice.graph.NamedGraphStore
+import com.dcai.semanticservice.ingestion.EvidenceClass
+import com.dcai.semanticservice.ingestion.EvidenceSourceRecord
+import com.dcai.semanticservice.ingestion.SourceExtractBatch
+import com.dcai.semanticservice.ingestion.SourceExtractRdfMapper
+import com.dcai.semanticservice.promotion.ProductionGraphUris
+import com.dcai.semanticservice.promotion.ProductionGraphValidationGate
+import com.dcai.semanticservice.query.FusekiQueryTransport
+import com.dcai.semanticservice.graph.FusekiReadOnlyConfig
+import com.dcai.semanticservice.reasoning.ReasoningInput
+import com.dcai.semanticservice.reasoning.ReasoningModelBuilder
+import com.dcai.semanticservice.reasoning.ReasoningOutputGraphUris
+import com.dcai.semanticservice.reasoning.ReasoningValidationGate
+import com.dcai.semanticservice.replay.RecoveryEvent
+import com.dcai.semanticservice.replay.RecoveryReview
+import com.dcai.semanticservice.replay.ReviewStatus
+import com.dcai.semanticservice.ontology.Dcai
+import org.apache.jena.vocabulary.RDF
+import org.apache.jena.riot.ResultSetMgr
+import org.apache.jena.riot.resultset.ResultSetLang
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.time.Instant
+import java.util.HexFormat
+import java.util.concurrent.TimeUnit
+
+internal class UpsSimulationGraph(
+    repoRoot: Path,
+    private val base: SourceExtractBatch,
+    store: NamedGraphStore,
+    config: FusekiReadOnlyConfig,
+) {
+    private val graphWriter = ManagedGraphWriteCoordinator(store)
+    private val sourceGraphs = ProductionGraphUris.forRelease(RELEASE)
+    private val reasoningGraphs = ReasoningOutputGraphUris.forRun(RELEASE)
+    private val mapper = SourceExtractRdfMapper()
+    private val sourceGate = ProductionGraphValidationGate(repoRoot)
+    private val reasoningBuilder = ReasoningModelBuilder()
+    private val reasoningGate = ReasoningValidationGate(repoRoot)
+    private val transport = FusekiQueryTransport(config)
+
+    fun verifyDataset(resuming: Boolean) {
+        val ownGraphs = listOf(sourceGraphs.sourceGraphUri, sourceGraphs.canonicalGraphUri, sourceGraphs.provenanceGraphUri,
+            reasoningGraphs.auditGraphUri, reasoningGraphs.reasoningGraphUri)
+        val graphs = ownGraphs.joinToString(", ") { "<$it>" }
+        val filter = if (resuming) "FILTER (?g NOT IN ($graphs))" else ""
+        val result = transport.read("ASK { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } $filter } }", TimeUnit.SECONDS.toNanos(5))
+        require(!ResultSetMgr.readBoolean(result.inputStream(), ResultSetLang.RS_JSON)) {
+            "UPS simulation requires an empty dataset on first run and only its own graphs on resume"
+        }
+    }
+
+    fun publish(deliveries: List<UpsDelivery>, received: Instant, review: RecoveryReview, stale: Boolean) {
+        val events = deliveries.map { it.event }
+        val evidence = deliveries.filterNot { it.event is RecoveryEvent.Opened }.map { it.toSourceRecord() }
+        val operationallyClear = events.filterIsInstance<RecoveryEvent.OperationsCheck>().lastOrNull()?.openConditions?.isEmpty() == true
+        val workflowObserved = events.any { it is RecoveryEvent.Validation }
+        val batch = base.copy(
+            batchId = RELEASE,
+            importedAt = received,
+            evidence = evidence,
+            workflowEvents = base.workflowEvents.map { record ->
+                if (workflowObserved) record else record.copy(durationHours = null, delayHours = null)
+            },
+            impacts = base.impacts.map { it.copy(
+                redundancyState = if (operationallyClear) "nominal" else it.redundancyState,
+                mitigationState = if (operationallyClear) "mitigated" else it.mitigationState,
+                vendorState = null,
+            ) },
+        )
+        val mapping = mapper.map(batch)
+        val checked = sourceGate.validate(mapping.combinedValidationModel())
+        check(checked.conforms) { checked.errors.joinToString("; ") }
+
+        // Generic reasoning sees current evidence. The canonical graph retains the original records for inspection.
+        val currentIds = supersededEvidence(events)
+        val current = org.apache.jena.rdf.model.ModelFactory.createDefaultModel().add(mapping.canonicalModel)
+        currentIds.forEach { id ->
+            current.removeAll(current.createResource("urn:dcai:evidence:$id"), null, null)
+        }
+        val reasoning = reasoningBuilder.build(ReasoningInput(RELEASE, received, current, mapping.provenanceModel))
+        // Expose the same decision to the existing queue/detail query contracts.
+        val status = when {
+            stale -> "needs verification; latest validation source state is unavailable"
+            review.approvalId != null -> "ready for review; final approval ${review.approvalId} recorded"
+            review.status == ReviewStatus.READY_FOR_REVIEW -> "ready for review; final approval pending"
+            review.status == ReviewStatus.BLOCKED -> "not ready; required recovery evidence is pending or failed"
+            else -> "needs verification; required recovery evidence is pending"
+        }
+        listOf(reasoning.auditModel, reasoning.reasoningModel).distinct().forEach { model ->
+            model.listSubjectsWithProperty(RDF.type, Dcai.RestoreReadinessFinding).toList().forEach { finding ->
+                model.removeAll(finding, Dcai.hasFindingSummary, null)
+                model.add(finding, Dcai.hasFindingSummary, "Restore readiness for INC-001: $status.")
+            }
+        }
+        val reasoningChecked = reasoningGate.validate(reasoning.auditModel)
+        check(reasoningChecked.conforms) { reasoningChecked.errors.joinToString("; ") }
+        val graphs = sourceGraphs.models(mapping) + reasoningGraphs.models(reasoning)
+        val published = graphWriter.replaceAll(graphs, graphWriter.snapshot(graphs.keys), "UPS publish failed", "UPS rollback failed")
+        check(published.succeeded) { published.errors.joinToString("; ") }
+    }
+
+    private fun supersededEvidence(events: List<RecoveryEvent>): List<String> = buildList {
+        addAll(events.filterIsInstance<RecoveryEvent.Validation>().mapNotNull { it.replaces })
+        if (events.any { it is RecoveryEvent.Signoff }) add("WO-001")
+        if (events.any { it.evidence.id == "EVIDENCE-001-CLEAR" }) add("EVIDENCE-001")
+    }
+
+    private fun UpsDelivery.toSourceRecord(): EvidenceSourceRecord {
+        val item = event.evidence
+        val template = base.evidence.find { it.evidenceId == recordId }
+        val hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(event.toString().toByteArray(Charsets.UTF_8)))
+        val record = (template ?: EvidenceSourceRecord(
+            recordId = "SRC-$recordId",
+            payloadHash = hash,
+            evidenceId = recordId,
+            evidenceClass = EvidenceClass.RECORD,
+            supportsId = "INC-001",
+            confidenceState = "trusted",
+            timestamp = item.at,
+        )).copy(payloadHash = "sha256:$hash", timestamp = item.at, sourceSystemId = source)
+        return when (val receivedEvent = event) {
+            is RecoveryEvent.Validation -> record.copy(evidenceClass = EvidenceClass.VALIDATION, validationId = recordId,
+                validationStatus = if (receivedEvent.passed) "passed" else "failed")
+            is RecoveryEvent.Signoff -> record.copy(evidenceClass = EvidenceClass.WORK_ORDER, workOrderId = recordId,
+                workOrderStatus = "completed", assignedTeam = "Site Reliability")
+            is RecoveryEvent.OperationsCheck -> record.copy(evidenceClass = EvidenceClass.TELEMETRY,
+                supportsId = base.impacts.single().impactId,
+                telemetryStatus = if (receivedEvent.openConditions.isEmpty()) "normal" else "alerting")
+            else -> record
+        }
+    }
+
+    private companion object {
+        const val RELEASE = "ups-ingest-simulation"
+    }
+}

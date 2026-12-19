@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
-import { buildRunbookGuidance, getRunbookStagePolicy, useRecoveryCase, type RequestDetail } from '../recovery-case'
+import { buildRunbookGuidance, getRunbookStagePolicy, SimulationDecision, useRecoveryCase, type RequestDetail } from '../recovery-case'
 import type { RecoverySource } from './RecoverySourcePanel'
 
 type OpenSource = (event: MouseEvent<HTMLButtonElement>, source: RecoverySource) => void
@@ -13,13 +13,16 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpe
   topic: 'recovery' | 'elapsed' | 'delay' | 'readiness'
   onOpen: OpenSource
 }) {
-  const { detail, semantic, loading, error, failure, resourceFailures, refresh } = useRecoveryCase(incidentId, 'evidence', interactionId)
+  const { detail, simulation, semantic, loading, error, failure, resourceFailures, refresh } = useRecoveryCase(incidentId, 'evidence', interactionId)
   const resourceFailure = topic === 'readiness' ? resourceFailures.evidence
     : topic === 'elapsed' ? resourceFailures.timeline : resourceFailures.evidence ?? resourceFailures.timeline
   if (loading) return <p role="status">{incidentId}의 복구 기록을 확인하고 있습니다…</p>
   if (!detail || error || resourceFailure) return (
     <RecoveryRequestFailure message={topic === 'readiness' ? '현재 복구 가능 여부를 확인할 수 없습니다.' : `${incidentId}의 복구 기록을 조회할 수 없습니다.`} failure={failure ?? resourceFailure} interactionId={interactionId} retry={refresh} />
   )
+  if (simulation && (topic === 'readiness' || topic === 'recovery')) {
+    return <SimulationDecision review={simulation} onEvidence={(record, event) => onOpen(event, { kind: 'simulation-evidence', record })} />
+  }
   if (topic === 'readiness') {
     if (!semantic?.incidentEvidence?.found) return <RecoveryRequestFailure message="현재 복구 가능 여부를 확인할 수 없습니다." interactionId={interactionId} retry={refresh} />
     return <RecoveryReadiness detail={detail} onOpen={onOpen} />

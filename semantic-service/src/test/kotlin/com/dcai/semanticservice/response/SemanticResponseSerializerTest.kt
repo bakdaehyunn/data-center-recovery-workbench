@@ -1,7 +1,5 @@
 package com.dcai.semanticservice.response
 
-import com.dcai.semanticservice.query.AssetDelaySummaryEnvelope
-import com.dcai.semanticservice.query.AssetDelaySummaryRecord
 import com.dcai.semanticservice.query.ActionAuditHistoryEnvelope
 import com.dcai.semanticservice.query.ActionAuditHistoryRecord
 import com.dcai.semanticservice.query.ActionNotificationQueueEnvelope
@@ -28,8 +26,6 @@ import com.dcai.semanticservice.query.IncidentSummaryEnvelope
 import com.dcai.semanticservice.query.IncidentSummaryRecord
 import com.dcai.semanticservice.query.FollowUpQueueEnvelope
 import com.dcai.semanticservice.query.FollowUpQueueRecord
-import com.dcai.semanticservice.query.ImpactSummaryEnvelope
-import com.dcai.semanticservice.query.ImpactSummaryRecord
 import com.dcai.semanticservice.query.IncidentEvidenceEnvelope
 import com.dcai.semanticservice.query.IncidentEvidenceRecord
 import com.dcai.semanticservice.query.IncidentTimelineEnvelope
@@ -627,27 +623,6 @@ class SemanticResponseSerializerTest {
                 ),
             ),
             serializer.serialize(
-                ImpactSummaryEnvelope(
-                    queryId = "semanticImpactSummary",
-                    records = listOf(
-                        ImpactSummaryRecord(
-                            graphUri = "urn:dcai:graph:fixture:canonical:reasoning-output",
-                            impactObservationCount = 1,
-                            incidentCount = 1,
-                            capacityRiskKw = 900.0,
-                            affectedGpuCount = 320,
-                            trustFindingCount = 1,
-                            affectedRackCount = 40,
-                            thermalBreachMinutes = 0,
-                            redundancyLostIncidentCount = 1,
-                            vendorEtaMissedCount = 1,
-                            mitigatedIncidentCount = 1,
-                        ),
-                    ),
-                    provenance = provenance("semanticImpactSummary"),
-                ),
-            ),
-            serializer.serialize(
                 TopologyDependenciesEnvelope(
                     queryId = "semanticTopologyDependencies",
                     records = listOf(
@@ -664,27 +639,6 @@ class SemanticResponseSerializerTest {
                         ),
                     ),
                     provenance = provenance("semanticTopologyDependencies"),
-                ),
-            ),
-            serializer.serialize(
-                AssetDelaySummaryEnvelope(
-                    queryId = "semanticAssetDelaySummary",
-                    records = listOf(
-                        AssetDelaySummaryRecord(
-                            graphUri = "urn:dcai:graph:fixture:canonical:reasoning-output",
-                            assetUri = "urn:dcai:fixture:valid:reasoning-output:asset-a",
-                            assetId = "ASSET-A",
-                            zoneUri = "urn:dcai:fixture:valid:reasoning-output:zone-a",
-                            zoneId = "ZONE-A",
-                            incidentCount = 1,
-                            impactObservationCount = 1,
-                            capacityRiskKw = 900.0,
-                            affectedGpuCount = 320,
-                            repeatFailureCount = 1,
-                            sourceRecordUri = "urn:dcai:fixture:valid:reasoning-output:source-record-0001",
-                        ),
-                    ),
-                    provenance = provenance("semanticAssetDelaySummary"),
                 ),
             ),
             serializer.serialize(
@@ -761,8 +715,6 @@ class SemanticResponseSerializerTest {
                 "dashboard-overview",
                 "filter-metadata",
                 "follow-up-detail",
-                "impact-summary",
-                "asset-delay-summary",
                 "incident-evidence",
                 "incident-timeline",
                 "topology-dependencies",
@@ -779,15 +731,14 @@ class SemanticResponseSerializerTest {
         assertEquals(1, firstRecord(payloads[2])["repeatFailureAssetCount"])
         assertEquals(4.0, firstRecord(payloads[2])["engineerAssignmentDelayHours"])
         assertEquals(45.0, firstRecord(payloads[0])["totalDelayHours"])
-        assertEquals("POWER_SUPPLY", firstRecord(payloads[4])["dependencyRole"])
-        assertEquals(1, firstRecord(payloads[5])["repeatFailureCount"])
-        assertEquals("fuel_pressure_psi", firstRecord(payloads[6])["metricName"])
-        assertEquals("TEL-ALERT-0001", firstRecord(payloads[6])["telemetryAlertId"])
-        assertEquals("FUEL_PRESSURE_LOW", firstRecord(payloads[6])["alertType"])
-        assertEquals("EVT-0004", firstRecord(payloads[7])["eventId"])
-        assertEquals("Impact evidence is supported by telemetry.", firstRecord(payloads[8])["summary"])
-        assertEquals("TRUST-0001", firstRecord(payloads[8])["trustFindingId"])
-        assertEquals("FAILED", firstRecord(payloads[8])["status"])
+        assertEquals("POWER_SUPPLY", firstRecord(payloads[3])["dependencyRole"])
+        assertEquals("fuel_pressure_psi", firstRecord(payloads[4])["metricName"])
+        assertEquals("TEL-ALERT-0001", firstRecord(payloads[4])["telemetryAlertId"])
+        assertEquals("FUEL_PRESSURE_LOW", firstRecord(payloads[4])["alertType"])
+        assertEquals("EVT-0004", firstRecord(payloads[5])["eventId"])
+        assertEquals("Impact evidence is supported by telemetry.", firstRecord(payloads[6])["summary"])
+        assertEquals("TRUST-0001", firstRecord(payloads[6])["trustFindingId"])
+        assertEquals("FAILED", firstRecord(payloads[6])["status"])
     }
 
     @Test

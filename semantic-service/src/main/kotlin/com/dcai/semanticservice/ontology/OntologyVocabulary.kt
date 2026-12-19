@@ -72,6 +72,7 @@ object Dcai {
 
     val ImpactObservation = resource("ImpactObservation")
     val TelemetryEvidence = resource("TelemetryEvidence")
+    val EvidenceRecord = resource("EvidenceRecord")
     val ValidationEvidence = resource("ValidationEvidence")
     val WorkOrderEvidence = resource("WorkOrderEvidence")
     val DependencyImpactFinding = resource("DependencyImpactFinding")

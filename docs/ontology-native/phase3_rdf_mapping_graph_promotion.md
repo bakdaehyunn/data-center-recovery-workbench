@@ -1,5 +1,7 @@
 # Phase 3 RDF Fixtures and Graph Promotion Scaffold
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 This document records the Phase 3 ontology-native rewrite scaffold. It adds
 RDF fixture files, source-to-canonical mapping documentation, graph promotion
 documentation, query-manifest references, and validation commands. It does not

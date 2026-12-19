@@ -1,5 +1,7 @@
 # Phase 9 API Contract Scaffold
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 This document records the Phase 9 ontology-native rewrite scaffold. It adds a
 non-runtime API contract for the future Java/Kotlin semantic service.
 

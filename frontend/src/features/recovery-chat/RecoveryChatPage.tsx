@@ -126,7 +126,7 @@ export function RecoveryChatPage() {
             <button className="button primary" type="submit" disabled={!draft.trim()}><ArrowUp size={16} aria-hidden="true" /> Send</button>
           </form>
         </section>
-        {source?.kind === 'runbook' ? (
+        {source?.kind === 'runbook' || source?.kind === 'simulation-evidence' ? (
           <RecoverySourcePanel source={source} detail={null} semantic={null} guidance={null} focusOnOpen={focusSource} onClose={() => setSource(null)} />
         ) : source ? (
           <IncidentSourcePanel key={source.interactionId} source={source} focusOnOpen={focusSource} onClose={() => setSource(null)} />

@@ -28,17 +28,6 @@ Internal inspection:
 - `semanticActionAuditHistoryByRelease`
 - `semanticActionAuditHistoryByTarget`
 
-Legacy read models retained for compatibility or backend inspection:
-
-- `semanticImpactSummary`
-- `semanticStageBottlenecks`
-- `semanticAssetDelaySummary`
-- `semanticZoneDelaySummary`
-- `semanticSpareWaitSummary`
-
-These IDs remain approved at the private service boundary but are not
-frontend/product query contracts.
-
 ## Change rule
 
 A new executable query requires a manifest entry, registry codec and owner,

@@ -1,0 +1,41 @@
+name: dcai-ups-simulation
+
+services:
+  ups-fuseki:
+    image: atomgraph/fuseki:latest
+    command: ["--update", "--tdb2", "--loc", "/fuseki/databases", "/ups-ingest-simulation"]
+    volumes:
+      - ups_data:/fuseki/databases
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3030/$$/ping"]
+      interval: 2s
+      timeout: 1s
+      retries: 15
+
+  ups-api:
+    image: gradle:8.10.2-jdk17
+    working_dir: /workspace/semantic-service
+    environment:
+      DCAI_UPS_SIMULATION: ${UPS_SCENARIO:-normal}
+      DCAI_UPS_SIMULATION_MODE: ${UPS_MODE:-manual}
+      DCAI_UPS_SIMULATION_DATASET_URL: http://ups-fuseki:3030/ups-ingest-simulation
+      DCAI_UPS_SIMULATION_STATE_DIR: /simulation-state
+    ports:
+      - "127.0.0.1:${UPS_API_PORT:-18082}:18081"
+    volumes:
+      - .:/workspace
+      - ups_state:/simulation-state
+    command: ["gradle", "--no-daemon", "run", "--args=--repo-root=/workspace --serve-private-query-endpoint"]
+    depends_on:
+      ups-fuseki:
+        condition: service_healthy
+    restart: on-failure:3
+
+  ups-forwarder:
+    image: alpine/socat
+    network_mode: service:ups-api
+    command: ["TCP-LISTEN:18081,fork,reuseaddr", "TCP:127.0.0.1:18080"]
+
+volumes:
+  ups_data:
+  ups_state:

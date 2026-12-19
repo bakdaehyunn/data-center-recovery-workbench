@@ -6,6 +6,7 @@ import type {
   RequestDetail,
   RequestSemanticContext,
 } from './recoveryCaseModel'
+import { simulationHeadline, SimulationRevisionChanged, type SimulationReview } from './simulationReview'
 import { openRecoveryCase, type RecoveryCaseScope } from './recoveryCaseRepository'
 
 function resourceLabel(kind: RecoveryCaseResource['kind']): string {
@@ -21,6 +22,7 @@ function resourceLabel(kind: RecoveryCaseResource['kind']): string {
 }
 
 export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryCaseScope = 'full', interactionId?: string) {
+  const [simulation, setSimulation] = useState<SimulationReview | null>(null)
   const [detail, setDetail] = useState<RequestDetail | null>(null)
   const [semantic, setSemantic] = useState<Partial<RequestSemanticContext> | null>(null)
   const [dependencies, setDependencies] = useState<InfrastructureDependency[]>([])
@@ -46,14 +48,18 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
       setPartialError(null)
       setFailure(null)
       setResourceFailures({})
+      setSimulation(null)
       try {
-        const session = await openRecoveryCase(incidentId, controller.signal, scope, interactionId)
-        if (!cancelled) {
-          setDetail(session.core)
-          setSemantic(null)
-          setDependencies([])
+        const readCase = async () => {
+          const session = await openRecoveryCase(incidentId, controller.signal, scope, interactionId)
+          const outcomes = await session.loadResources()
+          const review = await session.loadSimulation()
+          return { session, outcomes, review }
         }
-        const outcomes = await session.loadResources()
+        const { session, outcomes, review } = await readCase().catch((reason: unknown) => {
+          if (reason instanceof SimulationRevisionChanged && !controller.signal.aborted) return readCase()
+          throw reason
+        })
         if (!cancelled) {
           let mergedDetail = session.core
           let mergedSemantic: Partial<RequestSemanticContext> = {}
@@ -74,6 +80,17 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
             if (resource.kind === 'impact') mergedSemantic = { ...mergedSemantic, ...resource.semantic }
             if (resource.kind === 'topology') topology = resource.dependencies
           })
+          if (review) {
+            const status = review.status === 'UNKNOWN' || review.status === 'NEEDS_REVIEW' ? 'UNKNOWN'
+              : review.status === 'READY_FOR_REVIEW' ? 'READY' : 'NOT_READY'
+            const summary = simulationHeadline(review)
+            mergedDetail = {
+              ...mergedDetail,
+              request: { ...mergedDetail.request, restore_readiness_status: status, restore_readiness_summary: summary },
+              restore_readiness: { ...mergedDetail.restore_readiness, status, summary },
+            }
+          }
+          setSimulation(review)
           setResourceFailures(requestErrors)
           setDetail(mergedDetail)
           setSemantic(Object.keys(mergedSemantic).length ? mergedSemantic : null)
@@ -111,6 +128,7 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
 
   return {
     detail,
+    simulation,
     semantic,
     selectedDependencies,
     loading,

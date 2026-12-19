@@ -1,5 +1,7 @@
 # Workflow Ontology
 
+> 과거 설계 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)에서 확인하세요.
+
 The workflow ontology models AI data center infrastructure recovery as semantic
 state and evidence, not as SQL application code.
 

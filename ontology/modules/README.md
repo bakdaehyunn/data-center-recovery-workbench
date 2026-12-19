@@ -1,9 +1,7 @@
 # Authoritative Ontology Modules
 
 This directory contains the active versioned OWL/RDFS domain contract loaded by
-the semantic service. The historical `https://example.local/` scaffold is kept
-under `ontology/legacy/` and must not be imported by runtime modules, shapes,
-queries, fixtures, or application code.
+the semantic service. The active runtime uses the `urn:dcai:ontology:` vocabulary.
 
 Active modules:
 

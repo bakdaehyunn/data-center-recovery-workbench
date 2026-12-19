@@ -28,13 +28,8 @@ enum class QueryResultType(
     PLATFORM_STATUS("platform-status"),
     FILTER_METADATA("filter-metadata"),
     FOLLOW_UP_DETAIL("follow-up-detail"),
-    IMPACT_SUMMARY("impact-summary"),
     TOPOLOGY_DEPENDENCIES("topology-dependencies"),
     TRUST_FINDINGS("trust-findings"),
-    STAGE_BOTTLENECKS("stage-bottlenecks"),
-    ASSET_DELAY_SUMMARY("asset-delay-summary"),
-    ZONE_DELAY_SUMMARY("zone-delay-summary"),
-    SPARE_WAIT_SUMMARY("spare-wait-summary"),
     VALIDATION_SUMMARY("validation-summary"),
     INCIDENT_EVIDENCE("incident-evidence"),
     INCIDENT_TIMELINE("incident-timeline"),
@@ -289,29 +284,6 @@ data class FollowUpDetailRecord(
     val vendorStatus: String? = null,
 )
 
-data class ImpactSummaryEnvelope(
-    override val queryId: String,
-    val records: List<ImpactSummaryRecord>,
-    override val provenance: QueryResultEnvelopeProvenance,
-) : QueryResultEnvelope {
-    override val resultType: QueryResultType = QueryResultType.IMPACT_SUMMARY
-    override val recordCount: Int = records.size
-}
-
-data class ImpactSummaryRecord(
-    val graphUri: String,
-    val impactObservationCount: Int,
-    val incidentCount: Int,
-    val capacityRiskKw: Double,
-    val affectedGpuCount: Int,
-    val trustFindingCount: Int,
-    val affectedRackCount: Int? = null,
-    val thermalBreachMinutes: Int? = null,
-    val redundancyLostIncidentCount: Int? = null,
-    val vendorEtaMissedCount: Int? = null,
-    val mitigatedIncidentCount: Int? = null,
-)
-
 data class TopologyDependenciesEnvelope(
     override val queryId: String,
     val records: List<TopologyDependencyRecord>,
@@ -355,100 +327,6 @@ data class TrustFindingRecord(
     val severity: String? = null,
     val status: String? = null,
     val createdAt: String? = null,
-)
-
-data class StageBottlenecksEnvelope(
-    override val queryId: String,
-    val records: List<StageBottleneckRecord>,
-    override val provenance: QueryResultEnvelopeProvenance,
-) : QueryResultEnvelope {
-    override val resultType: QueryResultType = QueryResultType.STAGE_BOTTLENECKS
-    override val recordCount: Int = records.size
-}
-
-data class StageBottleneckRecord(
-    val graphUri: String,
-    val stageUri: String,
-    val stageLabel: String? = null,
-    val incidentCount: Int,
-    val delayedCount: Int? = null,
-    val avgDurationHours: Double? = null,
-    val p90DurationHours: Double? = null,
-    val totalDelayHours: Double? = null,
-    val sourceRecordUri: String,
-)
-
-data class AssetDelaySummaryEnvelope(
-    override val queryId: String,
-    val records: List<AssetDelaySummaryRecord>,
-    override val provenance: QueryResultEnvelopeProvenance,
-) : QueryResultEnvelope {
-    override val resultType: QueryResultType = QueryResultType.ASSET_DELAY_SUMMARY
-    override val recordCount: Int = records.size
-}
-
-data class AssetDelaySummaryRecord(
-    val graphUri: String,
-    val assetUri: String,
-    val assetId: String,
-    val zoneUri: String,
-    val zoneId: String,
-    val incidentCount: Int,
-    val impactObservationCount: Int,
-    val capacityRiskKw: Double,
-    val affectedGpuCount: Int,
-    val delayedIncidentCount: Int? = null,
-    val repeatFailureCount: Int? = null,
-    val totalDurationHours: Double? = null,
-    val avgDurationHours: Double? = null,
-    val topFailureMode: String? = null,
-    val sourceRecordUri: String,
-)
-
-data class ZoneDelaySummaryEnvelope(
-    override val queryId: String,
-    val records: List<ZoneDelaySummaryRecord>,
-    override val provenance: QueryResultEnvelopeProvenance,
-) : QueryResultEnvelope {
-    override val resultType: QueryResultType = QueryResultType.ZONE_DELAY_SUMMARY
-    override val recordCount: Int = records.size
-}
-
-data class ZoneDelaySummaryRecord(
-    val graphUri: String,
-    val zoneUri: String,
-    val zoneId: String,
-    val assetCount: Int,
-    val incidentCount: Int,
-    val impactObservationCount: Int,
-    val capacityRiskKw: Double,
-    val affectedGpuCount: Int,
-    val delayedIncidentCount: Int? = null,
-    val criticalIncidentCount: Int? = null,
-    val totalDurationHours: Double? = null,
-    val topBottleneckStage: String? = null,
-    val sourceRecordUri: String,
-)
-
-data class SpareWaitSummaryEnvelope(
-    override val queryId: String,
-    val records: List<SpareWaitSummaryRecord>,
-    override val provenance: QueryResultEnvelopeProvenance,
-) : QueryResultEnvelope {
-    override val resultType: QueryResultType = QueryResultType.SPARE_WAIT_SUMMARY
-    override val recordCount: Int = records.size
-}
-
-data class SpareWaitSummaryRecord(
-    val graphUri: String,
-    val stageUri: String,
-    val stageLabel: String? = null,
-    val incidentCount: Int,
-    val recoveryBlockerCount: Int,
-    val totalWaitHours: Double? = null,
-    val avgWaitHours: Double? = null,
-    val stockStatus: String? = null,
-    val sourceRecordUri: String,
 )
 
 data class ValidationSummaryEnvelope(

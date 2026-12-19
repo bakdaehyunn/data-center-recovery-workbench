@@ -1,5 +1,7 @@
 # Phase 20 Endpoint Readiness Decision
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 This document records the Phase 20 ontology-native rewrite checkpoint. It is
 the final checkpoint in the Phase 13-20 runtime transition batch.
 

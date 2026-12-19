@@ -17,13 +17,8 @@ class QueryResultShaperTest {
             "semanticPlatformStatus" to definition("semanticPlatformStatus", "managed platform graphs"),
             "semanticFilterMetadata" to definition("semanticFilterMetadata", "fixture canonical graph"),
             "semanticFollowUpDetail" to definition("semanticFollowUpDetail", "fixture canonical graph"),
-            "semanticImpactSummary" to definition("semanticImpactSummary", "fixture canonical graph"),
             "semanticTopologyDependencies" to definition("semanticTopologyDependencies", "fixture canonical graph"),
             "semanticTrustFindingList" to definition("semanticTrustFindingList", "fixture canonical graph"),
-            "semanticStageBottlenecks" to definition("semanticStageBottlenecks", "fixture canonical graph"),
-            "semanticAssetDelaySummary" to definition("semanticAssetDelaySummary", "fixture canonical graph"),
-            "semanticZoneDelaySummary" to definition("semanticZoneDelaySummary", "fixture canonical graph"),
-            "semanticSpareWaitSummary" to definition("semanticSpareWaitSummary", "fixture canonical graph"),
             "semanticValidationSummary" to definition("semanticValidationSummary", "fixture canonical graph"),
             "semanticIncidentEvidence" to definition("semanticIncidentEvidence", "fixture canonical graph"),
             "semanticIncidentTimeline" to definition("semanticIncidentTimeline", "fixture canonical graph"),
@@ -272,30 +267,6 @@ class QueryResultShaperTest {
     }
 
     @Test
-    fun shapesImpactSummaryRows() {
-        val envelope = shaper.shape(
-            QueryExecutionReport(
-                queryId = "semanticImpactSummary",
-                mode = QueryMode.SELECT,
-                rows = listOf(
-                    mapOf(
-                        "graph" to "urn:dcai:graph:fixture:canonical:reasoning-output",
-                        "impactObservationCount" to "1",
-                        "incidentCount" to "1",
-                        "capacityRiskKw" to "900.0",
-                        "affectedGpuCount" to "320",
-                        "trustFindingCount" to "1",
-                    ),
-                ),
-            ),
-        )
-
-        val typed = assertIs<ImpactSummaryEnvelope>(envelope)
-        assertEquals(QueryResultType.IMPACT_SUMMARY, typed.resultType)
-        assertEquals(1, typed.records.single().trustFindingCount)
-    }
-
-    @Test
     fun shapesTopologyDependencyRows() {
         val envelope = shaper.shape(
             QueryExecutionReport(
@@ -464,60 +435,6 @@ class QueryResultShaperTest {
     @Test
     fun shapesRemainingDashboardReadModelRows() {
         val cases = listOf(
-            "semanticStageBottlenecks" to mapOf(
-                "graph" to "urn:dcai:graph:fixture:canonical:reasoning-output",
-                "stage" to "urn:dcai:fixture:valid:reasoning-output:stage-waiting",
-                "stageLabel" to "Spare/vendor waiting",
-                "incidentCount" to "2",
-                "delayedCount" to "1",
-                "avgDurationHours" to "63.0",
-                "p90DurationHours" to "63.0",
-                "totalDelayHours" to "45.0",
-                "sourceRecord" to "urn:dcai:fixture:valid:reasoning-output:source-record-0001",
-            ),
-            "semanticAssetDelaySummary" to mapOf(
-                "graph" to "urn:dcai:graph:fixture:canonical:reasoning-output",
-                "asset" to "urn:dcai:fixture:valid:reasoning-output:asset-a",
-                "assetId" to "ASSET-A",
-                "zone" to "urn:dcai:fixture:valid:reasoning-output:zone-a",
-                "zoneId" to "ZONE-A",
-                "incidentCount" to "1",
-                "impactObservationCount" to "1",
-                "capacityRiskKw" to "900.0",
-                "affectedGpuCount" to "320",
-                "delayedIncidentCount" to "1",
-                "repeatFailureCount" to "1",
-                "totalDurationHours" to "63.0",
-                "avgDurationHours" to "63.0",
-                "topFailureMode" to "Spare/vendor waiting",
-                "sourceRecord" to "urn:dcai:fixture:valid:reasoning-output:source-record-0001",
-            ),
-            "semanticZoneDelaySummary" to mapOf(
-                "graph" to "urn:dcai:graph:fixture:canonical:reasoning-output",
-                "zone" to "urn:dcai:fixture:valid:reasoning-output:zone-a",
-                "zoneId" to "ZONE-A",
-                "assetCount" to "1",
-                "incidentCount" to "1",
-                "impactObservationCount" to "1",
-                "capacityRiskKw" to "900.0",
-                "affectedGpuCount" to "320",
-                "delayedIncidentCount" to "1",
-                "criticalIncidentCount" to "1",
-                "totalDurationHours" to "63.0",
-                "topBottleneckStage" to "Spare/vendor waiting",
-                "sourceRecord" to "urn:dcai:fixture:valid:reasoning-output:source-record-0001",
-            ),
-            "semanticSpareWaitSummary" to mapOf(
-                "graph" to "urn:dcai:graph:fixture:canonical:reasoning-output",
-                "stage" to "urn:dcai:fixture:valid:reasoning-output:stage-waiting",
-                "stageLabel" to "Spare/vendor waiting",
-                "incidentCount" to "1",
-                "recoveryBlockerCount" to "1",
-                "totalWaitHours" to "63.0",
-                "avgWaitHours" to "63.0",
-                "stockStatus" to "OUT_OF_STOCK",
-                "sourceRecord" to "urn:dcai:fixture:valid:reasoning-output:source-record-0001",
-            ),
             "semanticValidationSummary" to mapOf(
                 "graph" to "urn:dcai:graph:fixture:canonical:reasoning-output",
                 "sourceRecordCount" to "1",
@@ -582,10 +499,6 @@ class QueryResultShaperTest {
 
         assertEquals(
             listOf(
-                QueryResultType.STAGE_BOTTLENECKS,
-                QueryResultType.ASSET_DELAY_SUMMARY,
-                QueryResultType.ZONE_DELAY_SUMMARY,
-                QueryResultType.SPARE_WAIT_SUMMARY,
                 QueryResultType.VALIDATION_SUMMARY,
                 QueryResultType.INCIDENT_EVIDENCE,
                 QueryResultType.DEPENDENCY_IMPACT,

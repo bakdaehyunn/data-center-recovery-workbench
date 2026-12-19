@@ -1,5 +1,7 @@
 # Post-Phase-20 Route Parity Plan
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 ## Purpose
 
 This document maps the removed FastAPI `/api` surface to the ontology-native

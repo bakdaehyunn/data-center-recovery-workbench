@@ -1,5 +1,7 @@
 # Ontology-Native Rewrite Verification Plan
 
+> 과거 설계 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)에서 확인하세요.
+
 This verification plan applies to the full rewrite. It does not validate the
 current hybrid implementation.
 

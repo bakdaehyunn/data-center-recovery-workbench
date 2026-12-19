@@ -1,24 +1,14 @@
-# Ontology-Native Documentation Status
+# 온톨로지 런타임 전환 기록
 
-Files named `phase1_...` through `phase20_...`, `post_phase20_...`, and other
-dated design slices in this directory are historical implementation records
-unless they appear in the active list below. They describe the state and
-constraints at the time of each checkpoint and are not current capability
-authority. In particular, `ontology_action_layer_v1.md` records the earlier
-disabled-action design and is superseded by the current API/action contract.
+현재 프로젝트 설계는 [시스템 설계](../01_architecture.md), 실제 HTTP·쿼리 경계는 [API 계약](../04_api.md), 검증 결과는 [검증과 운영 진단](../06_verification_plan.md)을 기준으로 합니다.
 
-Use these documents for the active design:
+이 디렉터리의 단계별 문서는 릴리스 매니페스트가 참조하는 당시 기록입니다. 이전의 비활성 액션, 계획된 HTTP 경계, UI 전환 일정은 해당 릴리스의 내용입니다.
 
-- `README.md`
-- `docs/01_architecture.md`
-- `docs/04_api.md`
-- `docs/05_ui_spec.md`
-- `docs/06_verification_plan.md`
-- `docs/10_operational_case_study.md`
-- `docs/capability_truth_ledger.md`
-- `docs/current_limitations.md`
-- `docs/ontology-native/query_catalog_ownership_v1.md`
-- `docs/ontology-native/layer_consolidation_hardening_v1.md`
+현재 코드 이해에 필요한 세부 참고 자료는 다음과 같습니다.
 
-When a historical phase note conflicts with an active document or executable
-contract test, the active document and test define current behavior.
+- [기록된 원천 입력 계약](recorded_source_connector_contract_v1.md)
+- [쿼리 소유권](query_catalog_ownership_v1.md)
+- [근거 표시 모델](ontology_evidence_explanation_v1.md)
+- [런타임 모듈 정리 기록](layer_consolidation_hardening_v1.md)
+
+이전 통합·전환 계획은 [과거 설계 모음](../archive/README.md)에서 확인합니다.

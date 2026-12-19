@@ -1,5 +1,7 @@
 # Phase 14 Read-only Graph Access Boundary
 
+> 릴리스 시점의 구현 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)와 [API 계약](../04_api.md)을 참고하세요.
+
 This document records the Phase 14 ontology-native rewrite implementation
 slice. It adds a read-only Fuseki/TDB2 graph access boundary to the runnable
 Kotlin/JVM semantic service.

@@ -1,5 +1,7 @@
 # UI Specification
 
+> 과거 설계 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)에서 확인하세요.
+
 ## Product Position
 
 The frontend is a queue-first **Return-to-Service Operations Console** for AI

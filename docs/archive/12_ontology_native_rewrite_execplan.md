@@ -1,5 +1,7 @@
 # Ontology-Native AI Semantic Operations Platform Rewrite ExecPlan
 
+> 과거 설계 기록입니다. 현재 기준은 [시스템 설계](../01_architecture.md)에서 확인하세요.
+
 This ExecPlan is a living document. During execution, keep `Progress`,
 `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective`
 current.

@@ -1,0 +1,9 @@
+# elapsed seconds	source system	record id	version
+0	incident-management	INC-001	1
+0	facility-monitoring	EVIDENCE-001	1
+5	facilities-validation	VAL-001	1
+5	maintenance	WO-001	1
+10	facilities-validation	VAL-001-RERUN	1
+15	maintenance	WO-001-SIGNOFF	1
+20	facility-monitoring	EVIDENCE-001-CLEAR	1
+25	incident-management	APPROVAL-001	1

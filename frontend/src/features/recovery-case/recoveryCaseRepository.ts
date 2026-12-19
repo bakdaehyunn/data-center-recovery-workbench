@@ -1,3 +1,4 @@
+import { loadSimulationReview } from './simulationReview'
 import { semanticQueryCatalog } from '../../semanticQueryCatalog'
 import { postSemanticQuery } from '../../semanticQueryClient'
 import {
@@ -52,8 +53,9 @@ import {
 export type RecoveryCaseScope = 'full' | 'evidence'
 
 export async function openRecoveryCase(infrastructureRequestId: string, signal?: AbortSignal, scope: RecoveryCaseScope = 'full', interactionId?: string): Promise<RecoveryCaseSession> {
+  const revisions = new Set<string>()
   const query = <T,>(queryId: Parameters<typeof postSemanticQuery<T>>[0], parameters: Record<string, string> = {}) => (
-    postSemanticQuery<T>(queryId, parameters, { signal, interactionId })
+    postSemanticQuery<T>(queryId, parameters, { signal, interactionId, observeRevision: (revision) => revisions.add(revision) })
   )
   const [queueRecords, detailRecords] = await Promise.all([
     query<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList),
@@ -146,6 +148,7 @@ export async function openRecoveryCase(infrastructureRequestId: string, signal?:
   let resourceLoad: Promise<RecoveryCaseResourceOutcome[]> | undefined
   return {
     core: buildRequestDetail(request, detailRecord),
+    loadSimulation: () => infrastructureRequestId === 'INC-001' ? loadSimulationReview(revisions, signal) : Promise.resolve(null),
     loadResources: () => {
       resourceLoad ??= Promise.all(loaders.map(async ({ kind, load }): Promise<RecoveryCaseResourceOutcome> => {
         try {

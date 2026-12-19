@@ -1,6 +1,5 @@
 package com.dcai.semanticservice.response
 
-import com.dcai.semanticservice.query.AssetDelaySummaryEnvelope
 import com.dcai.semanticservice.query.ActionAuditHistoryEnvelope
 import com.dcai.semanticservice.query.ActionNotificationQueueEnvelope
 import com.dcai.semanticservice.query.ActionReviewQueueEnvelope
@@ -18,7 +17,6 @@ import com.dcai.semanticservice.query.FilterMetadataEnvelope
 import com.dcai.semanticservice.query.FollowUpDetailEnvelope
 import com.dcai.semanticservice.query.IncidentSummaryEnvelope
 import com.dcai.semanticservice.query.FollowUpQueueEnvelope
-import com.dcai.semanticservice.query.ImpactSummaryEnvelope
 import com.dcai.semanticservice.query.IncidentEvidenceEnvelope
 import com.dcai.semanticservice.query.IncidentTimelineEnvelope
 import com.dcai.semanticservice.query.NamedGraphInventoryEnvelope
@@ -28,12 +26,9 @@ import com.dcai.semanticservice.query.ProvenanceSourceRecordsEnvelope
 import com.dcai.semanticservice.query.QueryResultEnvelope
 import com.dcai.semanticservice.query.QueryResultEnvelopeProvenance
 import com.dcai.semanticservice.query.QueryPageResult
-import com.dcai.semanticservice.query.SpareWaitSummaryEnvelope
-import com.dcai.semanticservice.query.StageBottlenecksEnvelope
 import com.dcai.semanticservice.query.TopologyDependenciesEnvelope
 import com.dcai.semanticservice.query.TrustFindingsEnvelope
 import com.dcai.semanticservice.query.ValidationSummaryEnvelope
-import com.dcai.semanticservice.query.ZoneDelaySummaryEnvelope
 
 class SemanticResponseSerializer {
     fun serialize(
@@ -214,21 +209,6 @@ class SemanticResponseSerializer {
                     record.vendorStatus?.let { put("vendorStatus", it) }
                 }
             }
-            is ImpactSummaryEnvelope -> envelope.records.map { record ->
-                buildMap {
-                    put("graphUri", record.graphUri)
-                    put("impactObservationCount", record.impactObservationCount)
-                    put("incidentCount", record.incidentCount)
-                    put("capacityRiskKw", record.capacityRiskKw)
-                    put("affectedGpuCount", record.affectedGpuCount)
-                    put("trustFindingCount", record.trustFindingCount)
-                    record.affectedRackCount?.let { put("affectedRackCount", it) }
-                    record.thermalBreachMinutes?.let { put("thermalBreachMinutes", it) }
-                    record.redundancyLostIncidentCount?.let { put("redundancyLostIncidentCount", it) }
-                    record.vendorEtaMissedCount?.let { put("vendorEtaMissedCount", it) }
-                    record.mitigatedIncidentCount?.let { put("mitigatedIncidentCount", it) }
-                }
-            }
             is TopologyDependenciesEnvelope -> envelope.records.map { record ->
                 buildMap {
                     put("graphUri", record.graphUri)
@@ -256,68 +236,6 @@ class SemanticResponseSerializer {
                     record.severity?.let { put("severity", it) }
                     record.status?.let { put("status", it) }
                     record.createdAt?.let { put("createdAt", it) }
-                }
-            }
-            is StageBottlenecksEnvelope -> envelope.records.map { record ->
-                buildMap {
-                    put("graphUri", record.graphUri)
-                    put("stageUri", record.stageUri)
-                    record.stageLabel?.let { put("stageLabel", it) }
-                    put("incidentCount", record.incidentCount)
-                    record.delayedCount?.let { put("delayedCount", it) }
-                    record.avgDurationHours?.let { put("avgDurationHours", it) }
-                    record.p90DurationHours?.let { put("p90DurationHours", it) }
-                    record.totalDelayHours?.let { put("totalDelayHours", it) }
-                    put("sourceRecordUri", record.sourceRecordUri)
-                }
-            }
-            is AssetDelaySummaryEnvelope -> envelope.records.map { record ->
-                buildMap {
-                    put("graphUri", record.graphUri)
-                    put("assetUri", record.assetUri)
-                    put("assetId", record.assetId)
-                    put("zoneUri", record.zoneUri)
-                    put("zoneId", record.zoneId)
-                    put("incidentCount", record.incidentCount)
-                    put("impactObservationCount", record.impactObservationCount)
-                    put("capacityRiskKw", record.capacityRiskKw)
-                    put("affectedGpuCount", record.affectedGpuCount)
-                    record.delayedIncidentCount?.let { put("delayedIncidentCount", it) }
-                    record.repeatFailureCount?.let { put("repeatFailureCount", it) }
-                    record.totalDurationHours?.let { put("totalDurationHours", it) }
-                    record.avgDurationHours?.let { put("avgDurationHours", it) }
-                    record.topFailureMode?.let { put("topFailureMode", it) }
-                    put("sourceRecordUri", record.sourceRecordUri)
-                }
-            }
-            is ZoneDelaySummaryEnvelope -> envelope.records.map { record ->
-                buildMap {
-                    put("graphUri", record.graphUri)
-                    put("zoneUri", record.zoneUri)
-                    put("zoneId", record.zoneId)
-                    put("assetCount", record.assetCount)
-                    put("incidentCount", record.incidentCount)
-                    put("impactObservationCount", record.impactObservationCount)
-                    put("capacityRiskKw", record.capacityRiskKw)
-                    put("affectedGpuCount", record.affectedGpuCount)
-                    record.delayedIncidentCount?.let { put("delayedIncidentCount", it) }
-                    record.criticalIncidentCount?.let { put("criticalIncidentCount", it) }
-                    record.totalDurationHours?.let { put("totalDurationHours", it) }
-                    record.topBottleneckStage?.let { put("topBottleneckStage", it) }
-                    put("sourceRecordUri", record.sourceRecordUri)
-                }
-            }
-            is SpareWaitSummaryEnvelope -> envelope.records.map { record ->
-                buildMap {
-                    put("graphUri", record.graphUri)
-                    put("stageUri", record.stageUri)
-                    record.stageLabel?.let { put("stageLabel", it) }
-                    put("incidentCount", record.incidentCount)
-                    put("recoveryBlockerCount", record.recoveryBlockerCount)
-                    record.totalWaitHours?.let { put("totalWaitHours", it) }
-                    record.avgWaitHours?.let { put("avgWaitHours", it) }
-                    record.stockStatus?.let { put("stockStatus", it) }
-                    put("sourceRecordUri", record.sourceRecordUri)
                 }
             }
             is ValidationSummaryEnvelope -> envelope.records.map { record ->

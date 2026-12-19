@@ -27,13 +27,8 @@ dcai-query:manifest
     dcai-query:semanticPlatformStatus,
     dcai-query:semanticFilterMetadata,
     dcai-query:semanticFollowUpDetail,
-    dcai-query:semanticImpactSummary,
     dcai-query:semanticTopologyDependencies,
     dcai-query:semanticTrustFindingList,
-    dcai-query:semanticStageBottlenecks,
-    dcai-query:semanticAssetDelaySummary,
-    dcai-query:semanticZoneDelaySummary,
-    dcai-query:semanticSpareWaitSummary,
     dcai-query:semanticValidationSummary,
     dcai-query:semanticIncidentEvidence,
     dcai-query:semanticIncidentTimeline,
@@ -192,14 +187,6 @@ dcai-query:semanticFollowUpDetail
   dcai-query:graphScope "fixture or promoted canonical graph, reasoning graph" ;
   dcai-query:implementationStatus "phase16-approved" .
 
-dcai-query:semanticImpactSummary
-  rdf:type dcai-query:QueryEntry ;
-  dcterms:title "Semantic impact summary read model" ;
-  dcai-query:queryPath "queries/read-model/semantic_impact_summary.select.rq" ;
-  dcai-query:queryMode "SELECT" ;
-  dcai-query:graphScope "fixture or promoted canonical graph, reasoning graph" ;
-  dcai-query:implementationStatus "phase16-approved" .
-
 dcai-query:semanticPlatformStatus
   rdf:type dcai-query:QueryEntry ;
   dcterms:title "Semantic platform status read model" ;
@@ -222,38 +209,6 @@ dcai-query:semanticTrustFindingList
   dcai-query:queryPath "queries/read-model/semantic_trust_finding_list.select.rq" ;
   dcai-query:queryMode "SELECT" ;
   dcai-query:graphScope "fixture canonical graph or reasoning graph" ;
-  dcai-query:implementationStatus "phase16-approved" .
-
-dcai-query:semanticStageBottlenecks
-  rdf:type dcai-query:QueryEntry ;
-  dcterms:title "Semantic stage bottlenecks read model" ;
-  dcai-query:queryPath "queries/read-model/semantic_stage_bottlenecks.select.rq" ;
-  dcai-query:queryMode "SELECT" ;
-  dcai-query:graphScope "fixture or promoted canonical graph" ;
-  dcai-query:implementationStatus "phase16-approved" .
-
-dcai-query:semanticAssetDelaySummary
-  rdf:type dcai-query:QueryEntry ;
-  dcterms:title "Semantic asset delay summary read model" ;
-  dcai-query:queryPath "queries/read-model/semantic_asset_delay_summary.select.rq" ;
-  dcai-query:queryMode "SELECT" ;
-  dcai-query:graphScope "fixture or promoted canonical graph" ;
-  dcai-query:implementationStatus "phase16-approved" .
-
-dcai-query:semanticZoneDelaySummary
-  rdf:type dcai-query:QueryEntry ;
-  dcterms:title "Semantic zone delay summary read model" ;
-  dcai-query:queryPath "queries/read-model/semantic_zone_delay_summary.select.rq" ;
-  dcai-query:queryMode "SELECT" ;
-  dcai-query:graphScope "fixture or promoted canonical graph" ;
-  dcai-query:implementationStatus "phase16-approved" .
-
-dcai-query:semanticSpareWaitSummary
-  rdf:type dcai-query:QueryEntry ;
-  dcterms:title "Semantic spare/vendor wait summary read model" ;
-  dcai-query:queryPath "queries/read-model/semantic_spare_wait_summary.select.rq" ;
-  dcai-query:queryMode "SELECT" ;
-  dcai-query:graphScope "fixture or promoted canonical graph, reasoning graph" ;
   dcai-query:implementationStatus "phase16-approved" .
 
 dcai-query:semanticValidationSummary

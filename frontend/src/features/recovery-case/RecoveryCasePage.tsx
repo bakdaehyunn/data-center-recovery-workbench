@@ -1,3 +1,4 @@
+import { SimulationDecision } from './SimulationDecision'
 import { useRef, useState } from 'react'
 import {
   Activity,
@@ -50,7 +51,7 @@ export function RecoveryCasePage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = resolveCaseTab(searchParams.get('tab'))
-  const { detail, semantic, selectedDependencies, loading, error, partialError, refresh } = useRecoveryCase(incidentId)
+  const { detail, simulation, semantic, selectedDependencies, loading, error, partialError, refresh } = useRecoveryCase(incidentId)
   const tabRefs = useRef<Partial<Record<CaseTab, HTMLButtonElement | null>>>({})
 
   const selectTab = (tab: CaseTab) => {
@@ -71,6 +72,7 @@ export function RecoveryCasePage() {
         {detail ? (
           <>
             <CaseHeader detail={detail} onBack={() => navigate(-1)} onRefresh={refresh} loading={loading} />
+            {simulation ? <div className="workspace-section"><SimulationDecision review={simulation} /></div> : null}
             {partialError ? <div className="inline-notice warning" role="status"><AlertTriangle size={16} />{partialError}</div> : null}
             <nav className="case-tabs" role="tablist" aria-label="Recovery case workspaces">
               {recoveryCaseTabs.map((tab, index) => (
