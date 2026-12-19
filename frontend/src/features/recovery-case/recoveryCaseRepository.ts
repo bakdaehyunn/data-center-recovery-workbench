@@ -51,9 +51,9 @@ import {
 
 export type RecoveryCaseScope = 'full' | 'evidence'
 
-export async function openRecoveryCase(infrastructureRequestId: string, signal?: AbortSignal, scope: RecoveryCaseScope = 'full'): Promise<RecoveryCaseSession> {
+export async function openRecoveryCase(infrastructureRequestId: string, signal?: AbortSignal, scope: RecoveryCaseScope = 'full', interactionId?: string): Promise<RecoveryCaseSession> {
   const query = <T,>(queryId: Parameters<typeof postSemanticQuery<T>>[0], parameters: Record<string, string> = {}) => (
-    postSemanticQuery<T>(queryId, parameters, { signal })
+    postSemanticQuery<T>(queryId, parameters, { signal, interactionId })
   )
   const [queueRecords, detailRecords] = await Promise.all([
     query<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList),

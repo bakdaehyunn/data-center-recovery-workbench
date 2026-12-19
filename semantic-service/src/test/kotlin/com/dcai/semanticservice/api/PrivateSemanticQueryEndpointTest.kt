@@ -14,6 +14,8 @@ import com.dcai.semanticservice.governance.AiGovernanceReviewPlan
 import com.dcai.semanticservice.governance.AiGovernanceReviewResult
 import com.dcai.semanticservice.governance.AiGovernanceReviewSubmitter
 import com.dcai.semanticservice.governance.AiGovernanceValidationReport
+import com.dcai.semanticservice.query.FusekiFailureKind
+import com.dcai.semanticservice.query.FusekiQueryFailure
 import com.dcai.semanticservice.query.ApprovedQueryDefinition
 import com.dcai.semanticservice.query.ApprovedQueryManifest
 import com.dcai.semanticservice.query.QueryExecutionReport
@@ -398,7 +400,7 @@ class PrivateSemanticQueryEndpointTest {
     @Test
     fun mapsGraphFailureToUnavailableSemanticErrorEnvelope() {
         val endpoint = PrivateSemanticQueryEndpoint(
-            queryExecutor = FailingQueryExecutor(RuntimeException("Connection refused")),
+            queryExecutor = FailingQueryExecutor(FusekiQueryFailure(FusekiFailureKind.CONNECT)),
             queryResultShaper = QueryResultShaper(manifestWith("fixtureNamedGraphInventory")),
         )
 
@@ -406,6 +408,20 @@ class PrivateSemanticQueryEndpointTest {
 
         assertEquals(503, response.statusCode)
         assertErrorCode("graph-unavailable", response)
+    }
+
+    @Test
+    fun distinguishesUnexpectedServiceFailureFromFusekiUnavailability() {
+        val endpoint = PrivateSemanticQueryEndpoint(
+            queryExecutor = FailingQueryExecutor(RuntimeException("Unexpected processing error")),
+            queryResultShaper = QueryResultShaper(manifestWith("fixtureNamedGraphInventory")),
+        )
+
+        val response = endpoint.handle(post("/semantic/query/fixtureNamedGraphInventory"))
+
+        assertEquals(500, response.statusCode)
+        assertEquals("internal_error", response.errorKind)
+        assertErrorCode("internal-semantic-service-error", response)
     }
 
     @Test

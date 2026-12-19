@@ -27,23 +27,52 @@ export type SemanticPage<T> = {
   provenance: SemanticEnvelope<T>['provenance']
 }
 
+export type SemanticQueryOptions = { signal?: AbortSignal; interactionId?: string }
+
+export class SemanticRequestError extends Error {
+  readonly requestId: string | null
+  readonly interactionId: string | undefined
+  readonly status: number | undefined
+
+  constructor(requestId: string | null, interactionId: string | undefined, status?: number, options?: ErrorOptions) {
+    const message = options?.cause instanceof Error
+      ? options.cause.message
+      : status ? `Semantic query failed (${status}).` : 'Semantic query endpoint is unavailable.'
+    super(message, options)
+    this.name = 'SemanticRequestError'
+    this.requestId = requestId
+    this.interactionId = interactionId
+    this.status = status
+  }
+}
+
 export async function postSemanticQuery<T>(
   queryId: SemanticQueryId,
   parameters: SemanticQueryParameters = {},
-  options: { signal?: AbortSignal } = {},
+  options: SemanticQueryOptions = {},
 ): Promise<T[]> {
+  const headers = new Headers()
+  const hasParameters = Object.keys(parameters).length > 0
+  if (hasParameters) headers.set('Content-Type', 'application/json')
+  if (options.interactionId) headers.set('X-Interaction-Id', options.interactionId)
+
   const response = await fetch(`${SEMANTIC_API_BASE_URL}${semanticQueryPath(queryId)}`, {
     method: 'POST',
-    headers: Object.keys(parameters).length ? { 'Content-Type': 'application/json' } : undefined,
-    body: Object.keys(parameters).length ? JSON.stringify({ parameters }) : undefined,
+    headers,
+    body: hasParameters ? JSON.stringify({ parameters }) : undefined,
     signal: options.signal,
+  }).catch((cause: unknown) => {
+    if (options.signal?.aborted) throw cause
+    throw new SemanticRequestError(null, options.interactionId, undefined, { cause })
   })
-  if (!response.ok) {
-    const payload = await response.text()
-    throw new Error(`Semantic query failed: ${queryId} ${response.status} ${response.statusText} ${payload}`)
+  const requestId = response.headers.get('X-Request-Id')
+  if (!response.ok) throw new SemanticRequestError(requestId, options.interactionId, response.status)
+  try {
+    return validateSemanticEnvelope<T>(await response.json(), queryId).records
+  } catch (cause) {
+    if (options.signal?.aborted) throw cause
+    throw new SemanticRequestError(requestId, options.interactionId, response.status, { cause })
   }
-  const payload = validateSemanticEnvelope<T>(await response.json(), queryId)
-  return payload.records
 }
 
 export async function postSemanticQueryPage<T>(

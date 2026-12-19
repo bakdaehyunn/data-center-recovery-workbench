@@ -2,7 +2,7 @@ import { ArrowUp, Download } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
-import { ErrorState, LoadingState } from '../../components/ui'
+import { LoadingState } from '../../components/ui'
 import { EvidenceText } from './EvidenceText'
 import { koreanValue } from '../recovery-case'
 import {
@@ -15,6 +15,7 @@ import {
 import { IncidentSourcePanel, RecoverySourcePanel, type RecoverySource } from './RecoverySourcePanel'
 import { UrgentQueueAnswer } from './UrgentQueueAnswer'
 import { IncidentRecoveryAnswer } from './IncidentRecoveryAnswer'
+import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 
 const urgentQuestion = '지금 우선 확인할 사고는 뭐야?'
 const upsExampleQuestion = 'UPS A 고장으로 GPU 랙이 단일 전원으로 운영 중이야. INC-001 복구가 어디서 막혔어?'
@@ -44,17 +45,13 @@ function buildTurn(question: string, previous?: Turn): Turn {
 }
 
 export function RecoveryChatPage() {
-  const incidentId = runbookDemoIncidentId
-  const { detail, semantic, loading, error, refresh } = useRecoveryCase(incidentId, 'evidence')
-  const [turns, setTurns] = useState<Turn[]>([])
+  const [turns, setTurns] = useState<(Turn & { interactionId: string })[]>([])
   const [draft, setDraft] = useState('')
   const [source, setSource] = useState<RecoverySource | null>(null)
   const [focusSource, setFocusSource] = useState(false)
   const sourceTrigger = useRef<HTMLElement | null>(null)
   const questionInput = useRef<HTMLInputElement>(null)
   const latestTurn = useRef<HTMLElement | null>(null)
-  const guidance = detail ? buildRunbookGuidance(detail) : null
-  const canAnswer = guidance?.state === 'available' && !loading && !error && semantic?.incidentEvidence?.found
   const latest = turns.at(-1)
 
   useEffect(() => {
@@ -68,17 +65,17 @@ export function RecoveryChatPage() {
   const openSource = (event: MouseEvent<HTMLButtonElement>, target: RecoverySource) => {
     sourceTrigger.current = event.currentTarget
     setFocusSource(true)
-    setSource(target)
+    setSource({ ...target, interactionId: crypto.randomUUID() })
   }
 
   const ask = (question: string) => {
-    const turn = buildTurn(question, latest)
+    const turn = { ...buildTurn(question, latest), interactionId: crypto.randomUUID() }
     setTurns((previous) => [...previous, turn])
-    const caseToOpen = 'incidentId' in turn && turn.kind !== 'incident' ? turn.incidentId : turn.kind === 'example' ? incidentId : null
+    const caseToOpen = 'incidentId' in turn && turn.kind !== 'incident' ? turn.incidentId : turn.kind === 'example' ? runbookDemoIncidentId : null
     if (caseToOpen && window.matchMedia('(min-width: 1001px)').matches) {
       sourceTrigger.current = questionInput.current
       setFocusSource(false)
-      setSource({ kind: 'case', incidentId: caseToOpen, tab: 'overview' })
+      setSource({ kind: 'case', incidentId: caseToOpen, tab: 'overview', interactionId: turn.interactionId })
     }
   }
 
@@ -88,11 +85,6 @@ export function RecoveryChatPage() {
         <section className="recovery-chat" aria-labelledby="recovery-chat-title">
           <header className="recovery-chat-header">
             <h1 id="recovery-chat-title">Recovery Chat</h1>
-            {canAnswer && latest?.kind === 'example' ? (
-              <a className="button secondary" download="recovery-runbook-prompt.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(buildCodexRunbookPrompt(guidance, latest.question))}`}>
-                <Download size={15} aria-hidden="true" /> Export Codex prompt
-              </a>
-            ) : null}
           </header>
 
           {!turns.length ? (
@@ -106,43 +98,18 @@ export function RecoveryChatPage() {
           <div className="runbook-thread" role="log" aria-label="Recovery conversation">
             {turns.map((turn, index) => {
               const { question, kind } = turn
-              const answer = kind === 'example' && canAnswer ? answerRunbookQuestion(guidance, question) : null
               return (
-                <article key={index} ref={index === turns.length - 1 ? latestTurn : undefined}>
+                <article key={turn.interactionId} ref={index === turns.length - 1 ? latestTurn : undefined}>
                   <p className="runbook-question">{question}</p>
                   <div className="runbook-answer">
-                    {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id) => {
+                    {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id) => {
                       sourceTrigger.current = button
                       setFocusSource(true)
-                      setSource({ kind: 'case', incidentId: id, tab: 'overview' })
+                      setSource({ kind: 'case', incidentId: id, tab: 'overview', interactionId: crypto.randomUUID() })
                     }} /> : null}
-                    {'incidentId' in turn && turn.kind !== 'incident' ? <IncidentRecoveryAnswer incidentId={turn.incidentId} topic={turn.kind} onOpen={openSource} /> : null}
+                    {'incidentId' in turn && turn.kind !== 'incident' ? <IncidentRecoveryAnswer interactionId={turn.interactionId} incidentId={turn.incidentId} topic={turn.kind} onOpen={openSource} /> : null}
                     {kind === 'unscoped' ? <p>우선 확인할 사고를 물어보거나 <button className="chat-citation" type="button" onClick={() => ask(upsExampleQuestion)}>UPS 장애 예시</button>를 열어 보세요.</p> : null}
-                    {kind === 'example' && loading ? <LoadingState label="Loading incident evidence" /> : null}
-                    {kind === 'example' && error ? <ErrorState message={error} retry={refresh} /> : null}
-                    {kind === 'example' && !loading && !error && !canAnswer ? (
-                      <p role="status">{guidance?.state === 'document-unavailable' ? '연결된 런북을 확인할 수 없습니다.' : '사고 근거를 조회할 수 없습니다.'} <Link className="chat-citation" to={`/recovery-cases/${incidentId}`}>Open recovery case</Link></p>
-                    ) : null}
-                    {answer?.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-                    {answer?.citeReadiness ? (
-                      <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: 'case', incidentId, tab: 'overview' })}>{incidentId} · Readiness finding</button>
-                    ) : null}
-                    {answer?.checks.length ? (
-                      <ol className="runbook-checks">
-                        {answer.checks.map((check) => (
-                          <li key={`${check.citation.sectionId}-${check.recordId}`}>
-                            <strong>{koreanValue(check.role)}</strong>
-                            {check.assignee && check.assignee !== check.role ? <span> · {check.assignee}</span> : null}
-                            <EvidenceText source={check.instruction} />
-                            <div className="chat-citation-list">
-                              <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: check.recordKind, incidentId, id: check.recordId })}>{check.recordId}</button>
-                              <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: 'runbook', ...check.citation })}>{check.citation.documentId} v{check.citation.version} §{check.citation.sectionId}</button>
-                            </div>
-                            <p className="runbook-record">{koreanValue(check.observedStatus)}</p>
-                          </li>
-                        ))}
-                      </ol>
-                    ) : null}
+                    {kind === 'example' ? <RunbookExampleAnswer question={question} interactionId={turn.interactionId} openSource={openSource} /> : null}
                   </div>
                 </article>
               )
@@ -159,12 +126,56 @@ export function RecoveryChatPage() {
             <button className="button primary" type="submit" disabled={!draft.trim()}><ArrowUp size={16} aria-hidden="true" /> Send</button>
           </form>
         </section>
-        {source && source.kind !== 'runbook' && (source.incidentId !== incidentId || !detail) ? (
-          <IncidentSourcePanel key={source.incidentId} source={source} focusOnOpen={focusSource} onClose={() => setSource(null)} />
-        ) : source && (detail || source.kind === 'runbook') ? (
-          <RecoverySourcePanel source={source} detail={detail} semantic={semantic} guidance={guidance?.state === 'available' ? guidance : null} focusOnOpen={focusSource} onClose={() => setSource(null)} />
+        {source?.kind === 'runbook' ? (
+          <RecoverySourcePanel source={source} detail={null} semantic={null} guidance={null} focusOnOpen={focusSource} onClose={() => setSource(null)} />
+        ) : source ? (
+          <IncidentSourcePanel key={source.interactionId} source={source} focusOnOpen={focusSource} onClose={() => setSource(null)} />
         ) : null}
       </div>
     </AppShell>
+  )
+}
+
+function RunbookExampleAnswer({ question, interactionId, openSource }: {
+  question: string
+  interactionId: string
+  openSource: (event: MouseEvent<HTMLButtonElement>, source: RecoverySource) => void
+}) {
+  const incidentId = runbookDemoIncidentId
+  const { detail, semantic, loading, failure, resourceFailures, refresh } = useRecoveryCase(incidentId, 'evidence', interactionId)
+  if (loading) return <LoadingState label="Loading incident evidence" />
+  const requestFailure = failure ?? resourceFailures.evidence
+  if (requestFailure || !detail || !semantic?.incidentEvidence?.found) {
+    return <RecoveryRequestFailure message="사고 근거를 조회할 수 없습니다." failure={requestFailure} interactionId={interactionId} retry={refresh} />
+  }
+  const guidance = buildRunbookGuidance(detail)
+  if (guidance.state !== 'available') return <p role="status">연결된 런북을 확인할 수 없습니다.</p>
+  const answer = answerRunbookQuestion(guidance, question)
+  return (
+    <>
+      <a className="button secondary" download="recovery-runbook-prompt.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(buildCodexRunbookPrompt(guidance, question))}`}>
+        <Download size={15} aria-hidden="true" /> Export Codex prompt
+      </a>
+      {answer?.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+      {answer?.citeReadiness ? (
+        <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: 'case', incidentId, tab: 'overview' })}>{incidentId} · Readiness finding</button>
+      ) : null}
+      {answer?.checks.length ? (
+        <ol className="runbook-checks">
+          {answer.checks.map((check) => (
+            <li key={`${check.citation.sectionId}-${check.recordId}`}>
+              <strong>{koreanValue(check.role)}</strong>
+              {check.assignee && check.assignee !== check.role ? <span> · {check.assignee}</span> : null}
+              <EvidenceText source={check.instruction} />
+              <div className="chat-citation-list">
+                <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: check.recordKind, incidentId, id: check.recordId })}>{check.recordId}</button>
+                <button className="chat-citation" type="button" onClick={(event) => openSource(event, { kind: 'runbook', ...check.citation })}>{check.citation.documentId} v{check.citation.version} §{check.citation.sectionId}</button>
+              </div>
+              <p className="runbook-record">{koreanValue(check.observedStatus)}</p>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </>
   )
 }

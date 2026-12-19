@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SemanticRequestError } from '../../semanticQueryClient'
 import type {
   InfrastructureDependency,
   RecoveryCaseResource,
@@ -19,13 +20,15 @@ function resourceLabel(kind: RecoveryCaseResource['kind']): string {
   } as const)[kind]
 }
 
-export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryCaseScope = 'full') {
+export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryCaseScope = 'full', interactionId?: string) {
   const [detail, setDetail] = useState<RequestDetail | null>(null)
   const [semantic, setSemantic] = useState<Partial<RequestSemanticContext> | null>(null)
   const [dependencies, setDependencies] = useState<InfrastructureDependency[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [partialError, setPartialError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<SemanticRequestError | null>(null)
+  const [resourceFailures, setResourceFailures] = useState<Partial<Record<RecoveryCaseResource['kind'], SemanticRequestError>>>({})
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -41,8 +44,10 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
       setLoading(true)
       setError(null)
       setPartialError(null)
+      setFailure(null)
+      setResourceFailures({})
       try {
-        const session = await openRecoveryCase(incidentId, controller.signal, scope)
+        const session = await openRecoveryCase(incidentId, controller.signal, scope, interactionId)
         if (!cancelled) {
           setDetail(session.core)
           setSemantic(null)
@@ -54,9 +59,11 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
           let mergedSemantic: Partial<RequestSemanticContext> = {}
           let topology: InfrastructureDependency[] = []
           const failed: RecoveryCaseResource['kind'][] = []
+          const requestErrors: typeof resourceFailures = {}
           outcomes.forEach((outcome) => {
             if (outcome.status === 'rejected') {
               failed.push(outcome.kind)
+              if (outcome.reason instanceof SemanticRequestError) requestErrors[outcome.kind] = outcome.reason
               return
             }
             const resource = outcome.resource
@@ -67,6 +74,7 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
             if (resource.kind === 'impact') mergedSemantic = { ...mergedSemantic, ...resource.semantic }
             if (resource.kind === 'topology') topology = resource.dependencies
           })
+          setResourceFailures(requestErrors)
           setDetail(mergedDetail)
           setSemantic(Object.keys(mergedSemantic).length ? mergedSemantic : null)
           setDependencies(topology)
@@ -78,6 +86,7 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
         }
       } catch (requestError) {
         if (!cancelled && !(requestError instanceof DOMException && requestError.name === 'AbortError')) {
+          setFailure(requestError instanceof SemanticRequestError ? requestError : null)
           setError(requestError instanceof Error ? requestError.message : 'Recovery case is unavailable.')
         }
       } finally {
@@ -90,7 +99,7 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
       cancelled = true
       controller.abort()
     }
-  }, [incidentId, reloadKey, scope])
+  }, [incidentId, interactionId, reloadKey, scope])
 
   const selectedDependencies = useMemo(() => {
     if (!detail) return []
@@ -107,6 +116,8 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
     loading,
     error,
     partialError,
+    failure,
+    resourceFailures,
     refresh: () => setReloadKey((value) => value + 1),
   }
 }

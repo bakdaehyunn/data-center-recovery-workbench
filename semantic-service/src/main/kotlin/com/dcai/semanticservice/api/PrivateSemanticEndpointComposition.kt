@@ -22,6 +22,7 @@ object PrivateSemanticEndpointComposition {
         config: PrivateSemanticQueryEndpointServerConfig = PrivateSemanticQueryEndpointServerConfig(),
         fusekiConfig: FusekiReadOnlyConfig = FusekiReadOnlyConfig.fromEnvironment(),
         graphStoreConfig: FusekiGraphStoreConfig = FusekiGraphStoreConfig.fromEnvironment(),
+        log: (String) -> Unit = ::println,
     ): PrivateSemanticQueryEndpointServer {
         val manifest = ApprovedQueryCatalog(repoRoot).load()
         val registry = QueryContractRegistry.fromManifest(manifest, requireCompleteManifest = true)
@@ -56,6 +57,6 @@ object PrivateSemanticEndpointComposition {
                 ),
             ),
         )
-        return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint, aiGovernanceEndpoint, config)
+        return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint, aiGovernanceEndpoint, config, FusekiReadiness(fusekiConfig)::status, log)
     }
 }

@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
 import { buildRunbookGuidance, getRunbookStagePolicy, useRecoveryCase, type RequestDetail } from '../recovery-case'
@@ -6,15 +7,23 @@ import type { RecoverySource } from './RecoverySourcePanel'
 
 type OpenSource = (event: MouseEvent<HTMLButtonElement>, source: RecoverySource) => void
 
-export function IncidentRecoveryAnswer({ incidentId, topic, onOpen }: {
+export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpen }: {
   incidentId: string
+  interactionId: string
   topic: 'recovery' | 'elapsed' | 'delay' | 'readiness'
   onOpen: OpenSource
 }) {
-  const { detail, semantic, loading, error } = useRecoveryCase(incidentId, 'evidence')
+  const { detail, semantic, loading, error, failure, resourceFailures, refresh } = useRecoveryCase(incidentId, 'evidence', interactionId)
+  const resourceFailure = topic === 'readiness' ? resourceFailures.evidence
+    : topic === 'elapsed' ? resourceFailures.timeline : resourceFailures.evidence ?? resourceFailures.timeline
   if (loading) return <p role="status">{incidentId}의 복구 기록을 확인하고 있습니다…</p>
-  if (!detail || error) return <p role="status">{incidentId}의 복구 기록을 조회할 수 없습니다.</p>
-  if (topic === 'readiness') return <RecoveryReadiness detail={detail} evidenceLoaded={semantic?.incidentEvidence != null} onOpen={onOpen} />
+  if (!detail || error || resourceFailure) return (
+    <RecoveryRequestFailure message={topic === 'readiness' ? '현재 복구 가능 여부를 확인할 수 없습니다.' : `${incidentId}의 복구 기록을 조회할 수 없습니다.`} failure={failure ?? resourceFailure} interactionId={interactionId} retry={refresh} />
+  )
+  if (topic === 'readiness') {
+    if (!semantic?.incidentEvidence?.found) return <RecoveryRequestFailure message="현재 복구 가능 여부를 확인할 수 없습니다." interactionId={interactionId} retry={refresh} />
+    return <RecoveryReadiness detail={detail} onOpen={onOpen} />
+  }
 
   const stage = detail.request.current_stage
   const workflow = detail.timeline.findLast((event) => event.event_type === 'WORKFLOW_STAGE' && event.stage === stage)
@@ -74,7 +83,7 @@ export function IncidentRecoveryAnswer({ incidentId, topic, onOpen }: {
   )
 }
 
-function RecoveryReadiness({ detail, evidenceLoaded, onOpen }: { detail: RequestDetail; evidenceLoaded: boolean; onOpen: OpenSource }) {
+function RecoveryReadiness({ detail, onOpen }: { detail: RequestDetail; onOpen: OpenSource }) {
   const incidentId = detail.request.incident_id
   const status = detail.restore_readiness.status
   const hasPassingValidation = detail.validation_results.some((record) => record.validation_status.trim().toLowerCase() === 'passed')
@@ -83,7 +92,6 @@ function RecoveryReadiness({ detail, evidenceLoaded, onOpen }: { detail: Request
     <>
       <p><strong>{incidentId}</strong> · {status === 'NOT_READY' ? '현재 복구는 차단 상태입니다.' : status === 'READY' ? '복구 검토가 가능합니다. 실제 복구 승인 기록은 별도로 확인해야 합니다.' : '현재 기록만으로는 복구 가능 여부를 확인할 수 없습니다.'}</p>
       <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'case', incidentId, tab: 'overview' })}>Recorded readiness · {incidentId}</button>
-      {evidenceLoaded ? (
         <dl className="recovery-source-facts">
           <div>
             <dt>Revalidation result</dt>
@@ -109,7 +117,6 @@ function RecoveryReadiness({ detail, evidenceLoaded, onOpen }: { detail: Request
             ))}
           </div>
         </dl>
-      ) : <p>근거를 조회하지 못했습니다. 재검증 결과, 서명 상태, 담당자를 확인할 수 없습니다.</p>}
     </>
   )
 }

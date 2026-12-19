@@ -91,6 +91,10 @@ object SemanticServiceContractCatalog {
     )
 
     val allowedForbiddenMarkerPaths: Map<String, Set<String>> = mapOf(
+        // The approved Fuseki read route bounds receipt of the entire response body.
+        "HttpClient" to setOf(
+            "semantic-service/src/main/kotlin/com/dcai/semanticservice/query/FusekiQueryTransport.kt",
+        ),
         "HttpURLConnection" to setOf(
             "semantic-service/src/main/kotlin/com/dcai/semanticservice/graph/FusekiNamedGraphWriter.kt",
         ),

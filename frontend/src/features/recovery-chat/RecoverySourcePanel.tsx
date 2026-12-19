@@ -2,19 +2,24 @@ import { ExternalLink, X } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { formatDateTime } from '../../utils/format'
+import type { SemanticRequestError } from '../../semanticQueryClient'
+import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
-import { getRunbookExcerpt, RecoveryCaseOverview, useRecoveryCase, type AvailableGuidance, type RequestDetail, type RequestSemanticContext, type RunbookCitation } from '../recovery-case'
+import { buildRunbookGuidance, getRunbookExcerpt, RecoveryCaseOverview, useRecoveryCase, type AvailableGuidance, type RequestDetail, type RequestSemanticContext, type RunbookCitation } from '../recovery-case'
 
-export type RecoverySource =
+export type RecoverySource = (
   | { kind: 'case'; incidentId: string; tab: 'overview' }
   | { kind: 'validation' | 'work-order' | 'workflow'; incidentId: string; id: string }
   | ({ kind: 'runbook' } & RunbookCitation)
+) & { interactionId?: string }
 
 type Props = {
   source: RecoverySource
   detail: RequestDetail | null
   notice?: string
+  failure?: SemanticRequestError | null
+  retry?: () => void
   semantic: Partial<RequestSemanticContext> | null
   guidance: AvailableGuidance | null
   focusOnOpen: boolean
@@ -22,11 +27,16 @@ type Props = {
 }
 
 export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: Exclude<RecoverySource, { kind: 'runbook' }>; focusOnOpen: boolean; onClose: () => void }) {
-  const { detail, semantic, error } = useRecoveryCase(source.incidentId, 'evidence')
-  return <RecoverySourcePanel source={source} detail={detail} semantic={semantic} guidance={null} notice={error ?? '사고를 불러오는 중입니다…'} focusOnOpen={focusOnOpen} onClose={onClose} />
+  const { detail, semantic, error, loading, failure, resourceFailures, refresh } = useRecoveryCase(source.incidentId, 'evidence', source.interactionId)
+  const recordFailure = source.kind === 'workflow' ? resourceFailures.timeline : resourceFailures.evidence
+  const requestFailure = failure ?? recordFailure
+  return <RecoverySourcePanel source={source} detail={loading || error || recordFailure ? null : detail} semantic={semantic}
+    guidance={detail ? getGuidance(detail) : null} notice={loading ? '사고를 불러오는 중입니다…' : undefined}
+    failure={requestFailure} retry={!loading && (error || recordFailure) ? refresh : undefined}
+    focusOnOpen={focusOnOpen} onClose={onClose} />
 }
 
-export function RecoverySourcePanel({ source, detail, notice, semantic, guidance, focusOnOpen, onClose }: Props) {
+export function RecoverySourcePanel({ source, detail, notice, failure, retry, semantic, guidance, focusOnOpen, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const panel = useRef<HTMLElement>(null)
 
@@ -53,7 +63,9 @@ export function RecoverySourcePanel({ source, detail, notice, semantic, guidance
         </div>
       </header>
       <div className="recovery-source-content">
-        {source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : !detail ? <p role="status">{notice ?? '사고 근거를 불러올 수 없습니다.'}</p> : source.kind === 'case' ? (
+        {source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : retry ? (
+          <RecoveryRequestFailure message="사고 근거를 조회할 수 없습니다." failure={failure} interactionId={source.interactionId} retry={retry} />
+        ) : !detail ? <p role="status">{notice ?? '사고 근거를 불러올 수 없습니다.'}</p> : source.kind === 'case' ? (
           <>
             <p className="source-identifier">{source.incidentId}</p>
             <dl className="recovery-source-facts">
@@ -142,4 +154,9 @@ function IncidentRecord({ source, detail, guidance }: { source: Extract<Recovery
       </dl>
     </>
   )
+}
+
+function getGuidance(detail: RequestDetail) {
+  const guidance = buildRunbookGuidance(detail)
+  return guidance.state === 'available' ? guidance : null
 }

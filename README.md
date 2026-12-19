@@ -99,6 +99,10 @@ npm run dev
 codex exec --ephemeral --sandbox read-only - < recovery-runbook-prompt.txt
 ```
 
+## 사고 조회 장애 진단
+
+Kotlin API 응답은 `/health/live`, Fuseki 조회 준비 상태는 `/health/ready`에서 확인합니다. 채팅의 **Request ID**로 API 완료 로그와 Fuseki 호출 로그를 찾을 수 있습니다. 상태 확인 경로, 부하 측정 명령과 로컬 기준선은 [장애 진단 설계서](docs/16_recovery_observability_design.md#7-로컬-실행과-검증-기록)에 있습니다.
+
 ## 데이터 흐름과 검증
 
 ```text
@@ -131,5 +135,6 @@ docker run --rm \
 ## 문서
 
 - [통합 설계서](docs/15_recovery_runbook_rag_design.md)
+- [사고 조회 관측·장애 진단 구현 설계서](docs/16_recovery_observability_design.md)
 - [기존 아키텍처](docs/01_architecture.md) · [기존 UI 명세](docs/05_ui_spec.md)
 - [합성 운영 가정](docs/00_project_brief.md) · [구현 이력](docs/ontology-native/README.md)

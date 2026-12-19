@@ -16,6 +16,9 @@ import com.dcai.semanticservice.query.QueryPageRequest
 import com.dcai.semanticservice.query.QueryContractRegistry
 import com.dcai.semanticservice.query.QueryResultShaper
 import com.dcai.semanticservice.query.ReadOnlyQueryExecutor
+import com.dcai.semanticservice.query.FusekiCall
+import com.dcai.semanticservice.query.FusekiFailureKind
+import com.dcai.semanticservice.query.FusekiQueryFailure
 import com.dcai.semanticservice.response.SemanticErrorCode
 import com.dcai.semanticservice.response.SemanticResponseSerializer
 import com.sun.net.httpserver.HttpExchange
@@ -74,12 +77,13 @@ class PrivateSemanticQueryEndpoint(
             val parameters = request.parameters()
             val pageRequest = parameters.pageRequest()
             val queryParameters = parameters - PAGING_PARAMETER_NAMES
-            val report = queryExecutor.execute(queryId, queryParameters, pageRequest)
+            val report = queryExecutor.execute(queryId, queryParameters, pageRequest) { request.observeDependency(queryId, it) }
             val envelope = queryResultShaper.shape(report)
             val payload = responseSerializer.serialize(envelope, report.page)
             PrivateSemanticQueryResponse(
                 statusCode = 200,
                 payload = payload,
+                queryId = queryId,
             )
         } catch (error: IllegalArgumentException) {
             val code = if (error.message.orEmpty().contains("Missing required binding")) {
@@ -92,6 +96,7 @@ class PrivateSemanticQueryEndpoint(
                 code = code,
                 message = error.message ?: "Semantic query response failed contract validation.",
                 queryId = queryId,
+                errorKind = if (code == SemanticErrorCode.MISSING_REQUIRED_BINDING) "result_contract_error" else "invalid_request",
             )
         } catch (error: IllegalStateException) {
             val message = error.message.orEmpty()
@@ -103,15 +108,23 @@ class PrivateSemanticQueryEndpoint(
             error(
                 statusCode = if (code == SemanticErrorCode.UNAPPROVED_QUERY_ID) 400 else 500,
                 code = code,
-                message = message.ifBlank { "Semantic query execution failed." },
+                message = "Semantic query execution failed.",
                 queryId = queryId,
             )
-        } catch (error: RuntimeException) {
+        } catch (error: FusekiQueryFailure) {
+            val invalidResult = error.kind == FusekiFailureKind.RESULT
             error(
-                statusCode = 503,
-                code = SemanticErrorCode.GRAPH_UNAVAILABLE,
-                message = "Graph query endpoint is unavailable.",
-                detail = error.message,
+                statusCode = if (invalidResult) 500 else 503,
+                code = if (invalidResult) SemanticErrorCode.INTERNAL_SEMANTIC_SERVICE_ERROR else SemanticErrorCode.GRAPH_UNAVAILABLE,
+                message = if (invalidResult) "Graph query returned an invalid result." else "Graph query endpoint is unavailable.",
+                queryId = queryId,
+                errorKind = error.kind.code,
+            )
+        } catch (_: RuntimeException) {
+            error(
+                statusCode = 500,
+                code = SemanticErrorCode.INTERNAL_SEMANTIC_SERVICE_ERROR,
+                message = "Semantic query execution failed.",
                 queryId = queryId,
             )
         }
@@ -123,6 +136,7 @@ class PrivateSemanticQueryEndpoint(
         message: String,
         detail: String? = null,
         queryId: String? = null,
+        errorKind: String = if (statusCode in 400..499) "invalid_request" else "internal_error",
     ): PrivateSemanticQueryResponse {
         return PrivateSemanticQueryResponse(
             statusCode = statusCode,
@@ -132,6 +146,8 @@ class PrivateSemanticQueryEndpoint(
                 detail = detail,
                 queryId = queryId,
             ),
+            queryId = queryId?.takeIf { it in allowedQueryIds },
+            errorKind = errorKind,
         )
     }
 
@@ -165,12 +181,15 @@ data class PrivateSemanticQueryRequest(
     val method: String,
     val path: String,
     val body: String = "",
+    val observeDependency: (String, FusekiCall) -> Unit = { _, _ -> },
 )
 
 data class PrivateSemanticQueryResponse(
     val statusCode: Int,
     val payload: Map<String, Any>,
     val contentType: String = "application/json; charset=utf-8",
+    val queryId: String? = null,
+    val errorKind: String? = null,
 ) {
     fun jsonBody(): String = JsonPayloadWriter.write(payload)
 }

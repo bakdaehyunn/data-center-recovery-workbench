@@ -1,36 +1,43 @@
 import { useEffect, useState } from 'react'
 import { StatusBadge } from '../../components/ui'
 import { koreanValue } from '../recovery-case'
+import { SemanticRequestError } from '../../semanticQueryClient'
+import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { priorityTone } from '../../utils/format'
 import { fetchFollowUpRecords, type FollowUpItem } from '../recovery-queue'
 
-type Result = { state: 'loading' | 'failed' } | { state: 'ready'; rows: FollowUpItem[]; followUps: FollowUpItem[] }
+type Result = { state: 'loading' } | { state: 'failed'; failure: SemanticRequestError | null } | { state: 'ready'; rows: FollowUpItem[]; followUps: FollowUpItem[] }
 type OpenCase = (button: HTMLButtonElement, incidentId: string) => void
 
 function priorityOrder(level: string) {
   return level === 'CRITICAL' ? 0 : level === 'HIGH' ? 1 : 2
 }
 
-export function UrgentQueueAnswer({ incidentId, onOpen }: { incidentId?: string; onOpen: OpenCase }) {
+export function UrgentQueueAnswer({ incidentId, interactionId, onOpen }: { incidentId?: string; interactionId: string; onOpen: OpenCase }) {
+  const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<Result>({ state: 'loading' })
 
   useEffect(() => {
     const controller = new AbortController()
-    void fetchFollowUpRecords({ signal: controller.signal }).then(({ followUps }) => {
+    void fetchFollowUpRecords({ signal: controller.signal, interactionId }).then(({ followUps }) => {
       if (controller.signal.aborted) return
       const rows = followUps.filter((row) => row.restore_readiness_status === 'NOT_READY' || priorityOrder(row.priority_level) < 2)
         .sort((left, right) => priorityOrder(left.priority_level) - priorityOrder(right.priority_level)
           || (right.estimated_capacity_risk_kw ?? -1) - (left.estimated_capacity_risk_kw ?? -1)
           || left.incident_id.localeCompare(right.incident_id))
       setResult({ state: 'ready', rows: rows.slice(0, 5), followUps })
-    }).catch(() => {
-      if (!controller.signal.aborted) setResult({ state: 'failed' })
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setResult({ state: 'failed', failure: error instanceof SemanticRequestError ? error : null })
     })
     return () => controller.abort()
-  }, [])
+  }, [attempt, interactionId])
 
-  if (result.state !== 'ready') return <p role="status">{result.state === 'loading' ? '복구 대기 목록을 확인하고 있습니다…' : '복구 대기 목록을 조회할 수 없습니다.'}</p>
+  if (result.state === 'loading') return <p role="status">복구 대기 목록을 확인하고 있습니다…</p>
+  if (result.state === 'failed') return <RecoveryRequestFailure message="복구 대기 목록을 조회할 수 없습니다." failure={result.failure} interactionId={interactionId} retry={() => {
+    setResult({ state: 'loading' })
+    setAttempt((value) => value + 1)
+  }} />
   if (incidentId) {
     const row = result.followUps.find((item) => item.incident_id === incidentId)
     return row ? <IncidentUrgency row={row} rank={result.rows.findIndex((item) => item.incident_id === incidentId) + 1} onOpen={onOpen} />

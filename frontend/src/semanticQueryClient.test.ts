@@ -4,6 +4,25 @@ import { postSemanticQuery, postSemanticQueryPage } from './semanticQueryClient'
 describe('semantic query response validation', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('carries the interaction ID and retains the server request ID on failure', async () => {
+    const fetchQuery = vi.fn(async () => new Response(null, {
+      status: 503, headers: { 'X-Request-Id': 'server-request' },
+    }))
+    vi.stubGlobal('fetch', fetchQuery)
+
+    await expect(postSemanticQuery('semanticIncidentEvidence', {}, { interactionId: 'chat-turn' }))
+      .rejects.toMatchObject({ requestId: 'server-request', interactionId: 'chat-turn', status: 503 })
+    expect(fetchQuery).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      headers: new Headers({ 'X-Interaction-Id': 'chat-turn' }),
+    }))
+  })
+
+  it('retains the interaction ID if the API never responds', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    await expect(postSemanticQuery('semanticIncidentEvidence', {}, { interactionId: 'chat-turn' }))
+      .rejects.toMatchObject({ requestId: null, interactionId: 'chat-turn' })
+  })
+
   it('rejects envelopes for a different query before exposing records', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ queryId: 'semanticFollowUpDetail' })))
 

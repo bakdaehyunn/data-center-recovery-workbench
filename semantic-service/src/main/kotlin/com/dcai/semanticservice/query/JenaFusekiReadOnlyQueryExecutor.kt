@@ -5,15 +5,21 @@ import org.apache.jena.query.ParameterizedSparqlString
 import org.apache.jena.query.Query
 import org.apache.jena.query.QueryFactory
 import org.apache.jena.query.QuerySolution
+import org.apache.jena.query.ResultSet
 import org.apache.jena.rdf.model.RDFNode
 import org.apache.jena.sparql.syntax.ElementGroup
-import org.apache.jena.sparql.exec.http.QueryExecutionHTTP
+import org.apache.jena.riot.ResultSetMgr
+import org.apache.jena.riot.resultset.ResultSetLang
+import java.io.ByteArrayInputStream
+import java.util.concurrent.TimeUnit
 import org.apache.jena.sparql.util.FmtUtils
 
 class JenaFusekiReadOnlyQueryExecutor(
     private val registry: QueryContractRegistry,
-    private val config: FusekiReadOnlyConfig = FusekiReadOnlyConfig.fromEnvironment(),
+    config: FusekiReadOnlyConfig = FusekiReadOnlyConfig.fromEnvironment(),
 ) : ReadOnlyQueryExecutor {
+    private val transport = FusekiQueryTransport(config)
+
     constructor(
         manifest: ApprovedQueryManifest,
         config: FusekiReadOnlyConfig = FusekiReadOnlyConfig.fromEnvironment(),
@@ -34,14 +40,22 @@ class JenaFusekiReadOnlyQueryExecutor(
         queryId: String,
         parameters: Map<String, String>,
         pageRequest: QueryPageRequest?,
+    ): QueryExecutionReport = execute(queryId, parameters, pageRequest) {}
+
+    override fun execute(
+        queryId: String,
+        parameters: Map<String, String>,
+        pageRequest: QueryPageRequest?,
+        observe: (FusekiCall) -> Unit,
     ): QueryExecutionReport {
         val contract = registry.require(queryId)
+        val budget = QueryBudget(transport, observe)
         val definition = contract.definition
         return when (definition.mode) {
-            QueryMode.SELECT -> executeSelect(contract, parameters, pageRequest)
+            QueryMode.SELECT -> executeSelect(contract, parameters, pageRequest, budget)
             QueryMode.ASK -> {
                 require(pageRequest == null) { "ASK query ${definition.id} does not support paging." }
-                executeAsk(definition, parameters)
+                executeAsk(definition, parameters, budget)
             }
             QueryMode.CONSTRUCT,
             QueryMode.UPDATE,
@@ -53,11 +67,12 @@ class JenaFusekiReadOnlyQueryExecutor(
         contract: QueryContract,
         parameters: Map<String, String>,
         pageRequest: QueryPageRequest?,
+        budget: QueryBudget,
     ): QueryExecutionReport {
         val definition = contract.definition
         val query = definition.parameterizedQuery(parameters)
         if (pageRequest == null) {
-            val rows = executeRows(query.toString())
+            val rows = executeRows(query.toString(), budget)
             return QueryExecutionReport(
                 queryId = definition.id,
                 mode = definition.mode,
@@ -77,12 +92,12 @@ class JenaFusekiReadOnlyQueryExecutor(
             "Paged query ${definition.id} must project identity and sort bindings: ${requiredBindings.joinToString()}."
         }
 
-        val totalRecords = executeTotalCount(query, policy)
-        val pageIdentities = executePageIdentities(query, policy, pageRequest)
+        val totalRecords = executeTotalCount(query, policy, budget)
+        val pageIdentities = executePageIdentities(query, policy, pageRequest, budget)
         val rows = if (pageIdentities.isEmpty()) {
             emptyList()
         } else {
-            executeRows(query.withIdentityValues(policy, pageIdentities).toString())
+            executeRows(query.withIdentityValues(policy, pageIdentities).toString(), budget)
         }
         return QueryExecutionReport(
             queryId = definition.id,
@@ -97,28 +112,18 @@ class JenaFusekiReadOnlyQueryExecutor(
         )
     }
 
-    private fun executeRows(sparql: String): List<Map<String, String>> {
-        QueryExecutionHTTP
-            .service(config.queryEndpointUrl)
-            .query(sparql)
-            .build()
-            .use { execution ->
-                val results = execution.execSelect()
-                val variables = results.resultVars
-                val rows = mutableListOf<Map<String, String>>()
-                while (results.hasNext()) {
-                    val solution = results.next()
-                    rows += variables.associateWith { variable ->
-                        solution.stringValue(variable)
-                    }
-                }
-                return rows
-            }
-    }
+    private fun executeRows(sparql: String, budget: QueryBudget): List<Map<String, String>> =
+        budget.select("select", sparql) { results ->
+            val variables = results.resultVars
+            results.asSequence().map { solution ->
+                variables.associateWith { variable -> solution.stringValue(variable) }
+            }.toList()
+        }
 
     private fun executeTotalCount(
         query: Query,
         policy: QueryPagingPolicy,
+        budget: QueryBudget,
     ): Int {
         val identityProjection = policy.identityBindings.joinToString(" ") { "?$it" }
         val countQuery = """
@@ -131,21 +136,17 @@ class JenaFusekiReadOnlyQueryExecutor(
               }
             }
         """.trimIndent()
-        QueryExecutionHTTP
-            .service(config.queryEndpointUrl)
-            .query(countQuery)
-            .build()
-            .use { execution ->
-                val results = execution.execSelect()
-                require(results.hasNext()) { "Paged query count did not return a totalRecords binding." }
-                return results.next().getLiteral("totalRecords").int
-            }
+        return budget.select("count", countQuery) { results ->
+            require(results.hasNext()) { "Paged query count did not return a totalRecords binding." }
+            results.next().getLiteral("totalRecords").int
+        }
     }
 
     private fun executePageIdentities(
         query: Query,
         policy: QueryPagingPolicy,
         pageRequest: QueryPageRequest,
+        budget: QueryBudget,
     ): List<List<RDFNode>> {
         val identityProjection = policy.identityBindings.joinToString(" ") { "?$it" }
         val sortProjection = policy.sortBindings.mapIndexed { index, sort ->
@@ -166,23 +167,13 @@ class JenaFusekiReadOnlyQueryExecutor(
             OFFSET ${pageRequest.offset}
         """.trimIndent()
 
-        QueryExecutionHTTP
-            .service(config.queryEndpointUrl)
-            .query(pageQuery)
-            .build()
-            .use { execution ->
-                val results = execution.execSelect()
-                val identities = mutableListOf<List<RDFNode>>()
-                while (results.hasNext()) {
-                    val solution = results.next()
-                    identities += policy.identityBindings.map { binding ->
-                        requireNotNull(solution.get(binding)) {
-                            "Paged query identity binding $binding was not returned."
-                        }
-                    }
+        return budget.select("page_ids", pageQuery) { results ->
+            results.asSequence().map { solution ->
+                policy.identityBindings.map { binding ->
+                    requireNotNull(solution.get(binding)) { "Paged query identity binding $binding was not returned." }
                 }
-                return identities
-            }
+            }.toList()
+        }
     }
 
     private fun Query.withIdentityValues(
@@ -218,20 +209,48 @@ class JenaFusekiReadOnlyQueryExecutor(
     private fun executeAsk(
         definition: ApprovedQueryDefinition,
         parameters: Map<String, String>,
+        budget: QueryBudget,
     ): QueryExecutionReport {
-        QueryExecutionHTTP
-            .service(config.queryEndpointUrl)
-            .query(definition.parameterizedQuery(parameters).toString())
-            .build()
-            .use { execution ->
-                val result = execution.execAsk()
-                return QueryExecutionReport(
-                    queryId = definition.id,
-                    mode = definition.mode,
-                    rowCount = 1,
-                    askResult = result,
-                )
+        val sparql = definition.parameterizedQuery(parameters).toString()
+        val result = budget.read("ask", sparql) { ResultSetMgr.readBoolean(it, ResultSetLang.RS_JSON) }
+        return QueryExecutionReport(queryId = definition.id, mode = definition.mode, rowCount = 1, askResult = result)
+    }
+
+    private class QueryBudget(
+        private val transport: FusekiQueryTransport,
+        private val observe: (FusekiCall) -> Unit,
+    ) {
+        private val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+
+        fun <T> select(operation: String, sparql: String, consume: (ResultSet) -> T): T =
+            read(operation, sparql) { input ->
+                val result = ResultSetMgr.read(input, ResultSetLang.RS_JSON)
+                try {
+                    consume(result)
+                } finally {
+                    result.close()
+                }
             }
+
+        fun <T> read(operation: String, sparql: String, parse: (ByteArrayInputStream) -> T): T {
+            val started = System.nanoTime()
+            var failure: FusekiFailureKind? = null
+            try {
+                val bytes = transport.read(sparql, deadline - System.nanoTime())
+                val result = try {
+                    parse(bytes.inputStream())
+                } catch (_: RuntimeException) {
+                    throw FusekiQueryFailure(FusekiFailureKind.RESULT)
+                }
+                if (System.nanoTime() - deadline >= 0) throw FusekiQueryFailure(FusekiFailureKind.TIMEOUT)
+                return result
+            } catch (error: FusekiQueryFailure) {
+                failure = error.kind
+                throw error
+            } finally {
+                observe(FusekiCall(operation, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), failure))
+            }
+        }
     }
 
     private fun ApprovedQueryDefinition.parameterizedQuery(parameters: Map<String, String>): Query {

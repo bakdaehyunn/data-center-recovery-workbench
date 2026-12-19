@@ -1,5 +1,5 @@
 import { semanticQueryCatalog } from '../../semanticQueryCatalog'
-import { postSemanticQuery } from '../../semanticQueryClient'
+import { postSemanticQuery, type SemanticQueryOptions } from '../../semanticQueryClient'
 import type { FilterMetadata, FilterOption, FollowUpItem, Overview, RecoveryQueueSnapshot } from './recoveryQueueModel'
 
 type SemanticDashboardOverviewRecord = {
@@ -110,7 +110,7 @@ export async function fetchFilterMetadata(): Promise<FilterMetadata> {
   }
 }
 
-export async function fetchFollowUpRecords(options: { signal?: AbortSignal } = {}) {
+export async function fetchFollowUpRecords(options: SemanticQueryOptions = {}) {
   const [queueRecords, detailRecords] = await Promise.all([
     postSemanticQuery<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList, {}, options),
     postSemanticQuery<SemanticFollowUpDetailRecord>(semanticQueryCatalog.followUpDetail, {}, options),

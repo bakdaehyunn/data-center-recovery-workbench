@@ -16,6 +16,13 @@ interface ReadOnlyQueryExecutor {
         require(pageRequest == null) { "Query executor does not support bounded paging." }
         return execute(queryId, parameters)
     }
+    fun execute(
+        queryId: String,
+        parameters: Map<String, String>,
+        pageRequest: QueryPageRequest?,
+        observe: (FusekiCall) -> Unit,
+    ): QueryExecutionReport = execute(queryId, parameters, pageRequest)
+
 }
 
 data class QueryPageRequest(
