@@ -1,6 +1,6 @@
-# AI Data Center Infrastructure Semantic Operations Platform
+# Data Center Infrastructure Semantic Operations Platform
 
-A local, ontology-native portfolio implementation for explaining AI data-center
+A local, ontology-native portfolio implementation for explaining data-center
 recovery cases from deterministic recorded source simulations.
 
 The current implementation answers a bounded question:

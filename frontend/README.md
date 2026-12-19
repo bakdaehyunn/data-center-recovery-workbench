@@ -1,6 +1,6 @@
-# AI Data Center Infrastructure Semantic Operations Platform
+# Data Center Infrastructure Semantic Operations Platform
 
-React/Vite semantic operations workbench for the AI data center infrastructure semantic operations platform.
+React/Vite semantic operations workbench for the data center infrastructure semantic operations platform.
 
 ## Local Commands
 
