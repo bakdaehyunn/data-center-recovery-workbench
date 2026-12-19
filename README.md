@@ -1,12 +1,14 @@
 # Data Center Recovery Workbench
 
-데이터센터 사고의 **복구가 어디에서 막혔고, 다음에 누가 무엇을 확인해야 하는지** 원본 기록과 런북 근거로 보여주는 로컬 포트폴리오 프로젝트입니다.
+데이터센터 사고의 **복구가 왜 막혔는지, 지금 복구를 검토할 수 있는지, 누가 무엇을 확인해야 하는지** 원본 기록과 런북으로 보여주는 로컬 포트폴리오 프로젝트입니다.
 
-예를 들어 `INC-001`을 조회하면 검증 단계에서 기록된 **경과 2시간과 지연 1시간**을 볼 수 있습니다. 지연 기준은 런북 `RB-VALIDATION-001` v1.0.0 §2, 지연 사유는 같은 이벤트에 연결된 검증 로그 `VAL-001`과 작업지시 `WO-001`에서 확인합니다. 현재 합성 기록에는 **검증 실패**와 **Site Reliability 서명 대기**가 남아 있습니다.
+대표 데모에서는 `INC-001`의 **검증 실패 → 재검증 통과 → 작업지시 서명 → 운영 차단 해소 → 최종 복구 승인**을 한 번에 재생합니다. 화면은 서명이 완료돼도 경보가 남아 있으면 복구가 차단된 이유를 보여줍니다. 각 단계의 판단과 기록 원문을 나란히 확인할 수 있습니다.
 
-![합성 사고를 사용하는 복구 대기 목록](docs/assets/dashboard-preview.jpg)
+![INC-001 재생 화면에서 서명이 완료됐지만 운영 차단 요인이 남아 있는 상태와 오른쪽 서명 원문](docs/assets/recovery-replay-preview.jpg)
 
-2026-10-10에 MVP 프로필과 시드 `20260610`으로 별도 인메모리 데이터셋에서 촬영했습니다. 화면의 수치는 해당 합성 데이터의 예시입니다. [화면 캡처와 재현 조건](docs/assets/README.md)
+복구 운영 채팅에서는 `INC-001`의 지연 사유를 물어 **기록된 경과 2시간과 지연 1시간**을 확인할 수 있습니다. 지연 기준은 런북 `RB-VALIDATION-001` v1.0.0 §2에서, 지연 사유는 검증 로그 `VAL-001`과 작업지시 `WO-001`에서 가져옵니다. [채팅과 런북 근거](docs/assets/recovery-chat-preview.jpg) · [최종 승인 단계](docs/assets/recovery-replay-approved.jpg)
+
+[복구 대기 목록](docs/assets/dashboard-preview.jpg) · [사고 상세](docs/assets/follow-up-detail-preview.jpg) · [모바일 대기 목록](docs/assets/dashboard-mobile-preview.jpg) · [캡처 재현 조건](docs/assets/README.md)
 
 ## 전체 흐름과 구현 상태
 

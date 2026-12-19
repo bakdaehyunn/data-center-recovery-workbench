@@ -1,52 +1,18 @@
-# Current demo screenshots
+# 데모 화면 캡처
 
-Captured on 2026-10-10 from the running React frontend, Kotlin private query
-service, and Fuseki. No mocked browser responses or manually supplied UI values
-were used. The data is synthetic; no real customer systems are connected.
+2026-12-19에 실행 중인 React 화면과 로컬 Kotlin API에서 촬영했습니다. 사고 조회 화면은 Fuseki에 적재된 합성 운영 기록을 사용하고, 복구 재생 화면은 읽기 전용 합성 시나리오 API를 사용합니다. 캡처에 사용한 화면 크기와 저장된 이미지 크기는 같습니다.
 
-| Image | Route | Requested viewport | Saved image |
-| --- | --- | --- | --- |
-| `dashboard-preview.jpg` | `/` | 1440 × 960 | 1425 × 950 |
-| `follow-up-detail-preview.jpg` | `/recovery-cases/INC-GEN-SCN-20260611` | 1440 × 960 | 1425 × 950 |
-| `dashboard-mobile-preview.jpg` | `/` | 390 × 844 | 375 × 812 |
+| 파일 | 화면과 촬영 상태 | 이미지 크기 |
+| --- | --- | --- |
+| `recovery-replay-preview.jpg` | `/recovery-replay` · 3단계. 작업지시 서명 완료 후에도 복구가 차단되며, 오른쪽에 서명 원문을 표시합니다. | 1440 × 960 |
+| `recovery-replay-approved.jpg` | `/recovery-replay` · 5단계. 최종 복구 승인 기록과 원문을 표시합니다. | 1440 × 960 |
+| `recovery-chat-preview.jpg` | `/` · `INC-001` 지연 질문에 답하고, 오른쪽에 적용 런북의 기준 시간을 표시합니다. | 1440 × 960 |
+| `dashboard-preview.jpg` | `/recovery-queue` · 대기 목록에서 `INC-001`을 선택한 상태입니다. | 1440 × 960 |
+| `follow-up-detail-preview.jpg` | `/recovery-cases/INC-001?tab=evidence` · 검증 실패와 연결된 근거를 표시합니다. | 1440 × 960 |
+| `dashboard-mobile-preview.jpg` | `/recovery-queue?q=INC-001` · 모바일에서 `INC-001`을 검색한 상태입니다. | 390 × 844 |
 
-The browser capture API scales the output; the saved dimensions above were
-checked from the image files.
+## 재현 방법
 
-These JPEGs supersede the August 2026 PNG previews.
-
-## Reproduce the data
-
-Follow the root README's generation, service, forwarding-container, and
-frontend commands. For the captures, an isolated in-memory Fuseki container was
-used instead of the persistent Compose database:
-
-```bash
-docker run --rm --name dcai-screenshot-fuseki \
-  -p 127.0.0.1:3031:3030 \
-  atomgraph/fuseki:latest --update --mem /infrastructure
-```
-
-Use `DCAI_FUSEKI_DATASET_URL=http://host.docker.internal:3031/infrastructure`
-in both Gradle Docker commands. Generate profile `mvp`, seed `20260610`, source
-release `generated-mvp-seed-20260610`, and reasoning run
-`generated-mvp-seed-20260610-reasoning`.
-
-Wait for successful promotion/reasoning and for the UI to show loaded data
-before capturing. The isolated dataset contains 48 generated cases. Existing
-graphs in a persistent dataset can change counts and evidence timelines.
-
-The displayed priorities and time-in-stage can be unknown because the source
-contract does not supply them. Fallback row numbers are display ordering, not
-reasoner-derived operational priorities. Capacity and GPU counts are simulated
-source values. No external action was submitted during capture.
-
-## Checks performed
-
-- Source promotion and reasoning completed against the isolated dataset.
-- Queue and recovery case loaded through the real private query endpoint.
-- Desktop and mobile captures were visually inspected.
-- Frontend unit tests, ESLint, and production build passed.
-
-This screenshot refresh did not run the full Kotlin suite or introduce a
-browser E2E suite.
+1. [README의 로컬 실행 절차](../../README.md#로컬에서-실행하기)에 따라 Fuseki와 Kotlin API, React를 실행합니다. 대기 목록과 사고 상세 캡처에는 기본 MVP 프로필과 파일 기반 `INC-001` 합성 기록을 사용했습니다. 기존 로컬 그래프에 따라 목록의 건수와 순서가 달라질 수 있습니다.
+2. **Recovery Replay**에서 **Play full scenario**를 누르면 최종 승인 단계까지 재생됩니다. 서명 후 차단 화면을 다시 보려면 **3. Work order signed off**를 선택합니다. 화면의 승인 기록은 재생 시나리오 안의 합성 값입니다.
+3. **Recovery Chat**에 “INC-001은 왜 1시간 지연됐어?”를 입력하고 `RB-VALIDATION-001` v1.0.0 §2를 선택합니다. 답변의 지연 사유와 오른쪽 런북 원문을 함께 확인할 수 있습니다.
