@@ -136,6 +136,8 @@ data class EvidenceSourceRecord(
     val workOrderId: String? = null,
     val workOrderStatus: String? = null,
     val assignedTeam: String? = null,
+    val delayEventId: String? = null,
+    val delayReason: String? = null,
 ) : SourceRecordIdentity
 
 enum class EvidenceClass {

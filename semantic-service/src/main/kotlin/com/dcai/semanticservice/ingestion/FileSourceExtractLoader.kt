@@ -110,6 +110,8 @@ class FileSourceExtractLoader {
                     workOrderId = optional("$prefix.workOrderId"),
                     workOrderStatus = optional("$prefix.workOrderStatus"),
                     assignedTeam = optional("$prefix.assignedTeam"),
+                    delayEventId = optional("$prefix.delayEventId"),
+                    delayReason = optional("$prefix.delayReason"),
                 )
             },
             impacts = properties.records("impacts") { prefix ->

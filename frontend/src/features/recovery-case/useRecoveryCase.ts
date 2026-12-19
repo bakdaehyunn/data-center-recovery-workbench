@@ -5,7 +5,7 @@ import type {
   RequestDetail,
   RequestSemanticContext,
 } from './recoveryCaseModel'
-import { openRecoveryCase } from './recoveryCaseRepository'
+import { openRecoveryCase, type RecoveryCaseScope } from './recoveryCaseRepository'
 
 function resourceLabel(kind: RecoveryCaseResource['kind']): string {
   return ({
@@ -19,7 +19,7 @@ function resourceLabel(kind: RecoveryCaseResource['kind']): string {
   } as const)[kind]
 }
 
-export function useRecoveryCase(incidentId: string | undefined) {
+export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryCaseScope = 'full') {
   const [detail, setDetail] = useState<RequestDetail | null>(null)
   const [semantic, setSemantic] = useState<Partial<RequestSemanticContext> | null>(null)
   const [dependencies, setDependencies] = useState<InfrastructureDependency[]>([])
@@ -42,7 +42,7 @@ export function useRecoveryCase(incidentId: string | undefined) {
       setError(null)
       setPartialError(null)
       try {
-        const session = await openRecoveryCase(incidentId, controller.signal)
+        const session = await openRecoveryCase(incidentId, controller.signal, scope)
         if (!cancelled) {
           setDetail(session.core)
           setSemantic(null)
@@ -90,7 +90,7 @@ export function useRecoveryCase(incidentId: string | undefined) {
       cancelled = true
       controller.abort()
     }
-  }, [incidentId, reloadKey])
+  }, [incidentId, reloadKey, scope])
 
   const selectedDependencies = useMemo(() => {
     if (!detail) return []

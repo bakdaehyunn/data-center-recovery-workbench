@@ -42,6 +42,7 @@ import {
 } from '../../utils/format'
 import { actionAvailability, buildActionSubmission, type ActionInputValues } from './actionUtils'
 import { useRecoveryCase } from './useRecoveryCase'
+import { hasRunbookAssignment } from './runbookGuidanceModel'
 import { caseTabSearchParams, keyboardCaseTab, recoveryCaseTabs, resolveCaseTab, type CaseTab } from './recoveryCaseTabs'
 
 export function RecoveryCasePage() {
@@ -64,7 +65,7 @@ export function RecoveryCasePage() {
   return (
     <AppShell>
       <div className="case-page">
-        <div className="case-breadcrumbs"><Link to="/"><ArrowLeft size={14} /> Recovery Queue</Link><ChevronRight size={14} /><span>{detail?.request.request_number ?? incidentId}</span></div>
+        <div className="case-breadcrumbs"><Link to="/recovery-queue"><ArrowLeft size={14} /> Recovery Queue</Link><ChevronRight size={14} /><span>{detail?.request.request_number ?? incidentId}</span></div>
         {loading && !detail ? <LoadingState label="Loading recovery case" /> : null}
         {error && !detail ? <ErrorState message={error} retry={refresh} /> : null}
         {detail ? (
@@ -94,7 +95,7 @@ export function RecoveryCasePage() {
               ))}
             </nav>
             <section id={`case-panel-${activeTab}`} className="case-workspace" role="tabpanel" aria-labelledby={`case-tab-${activeTab}`}>
-              {activeTab === 'overview' ? <OverviewTab detail={detail} semantic={semantic} /> : null}
+              {activeTab === 'overview' ? <RecoveryCaseOverview detail={detail} semantic={semantic} showChatLink /> : null}
               {activeTab === 'recovery' ? <RecoveryTab detail={detail} onActionComplete={refresh} /> : null}
               {activeTab === 'impact' ? <ImpactTab detail={detail} /> : null}
               {activeTab === 'evidence' ? <EvidenceTab detail={detail} semantic={semantic} /> : null}
@@ -136,7 +137,7 @@ function CaseHeader({ detail, onBack, onRefresh, loading }: { detail: RequestDet
   )
 }
 
-function OverviewTab({ detail, semantic }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null }) {
+export function RecoveryCaseOverview({ detail, semantic, showChatLink = false }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null; showChatLink?: boolean }) {
   const row = detail.request
   return (
     <div className="workspace-stack">
@@ -144,6 +145,7 @@ function OverviewTab({ detail, semantic }: { detail: RequestDetail; semantic: Pa
         <div className="decision-main"><span className="eyebrow">Operational brief</span><h2>{row.request_title}</h2><p>{detail.restore_readiness.summary ?? row.reason_summary}</p></div>
         <div className="decision-callout"><span>Decision now</span><strong>{row.recommended_action}</strong><small>Prioritized from the active blocker, exposure, and evidence state.</small></div>
       </section>
+      {showChatLink && hasRunbookAssignment(row.incident_id) ? <Link className="button secondary case-chat-link" to="/">Open Recovery Chat</Link> : null}
       <section className="case-metrics four">
         <Metric label="Blocker" value={titleCase(row.current_stage)} detail={`${formatHours(row.hours_in_current_stage)} in current stage`} tone="critical" icon={<Clock3 size={17} />} />
         <Metric label="Affected GPUs" value={knownMetric(row.affected_gpu_count)} detail={`${knownMetric(row.estimated_capacity_risk_kw, ' kW')} exposed`} tone={row.affected_gpu_count == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />

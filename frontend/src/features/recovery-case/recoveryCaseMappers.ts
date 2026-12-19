@@ -44,6 +44,9 @@ export type SemanticIncidentEvidenceRecord = {
   stageUri: string
   stageLabel?: string
   sourceRecordUri: string
+  evidenceSourceRecordUri?: string
+  delayEventId?: string
+  delayReason?: string
   impactUri?: string
   evidenceUri?: string
   evidenceClassUri?: string
@@ -345,8 +348,10 @@ export function buildRequestDetail(
     reason_code: null,
     message: record.delayHours && record.delayHours > 0 ? `${record.delayHours}h over threshold` : null,
     source_record_uri: record.sourceRecordUri ?? null,
+    timing: { duration_hours: record.durationHours ?? null, delay_hours: record.delayHours ?? null, threshold_hours: record.thresholdHours ?? null },
   }))
-  const timeline = [...workflowEvents, ...evidenceTimeline].sort((left, right) => left.occurred_at.localeCompare(right.occurred_at))
+  const timeline = distinctCaseRows([...workflowEvents, ...evidenceTimeline], (event) => ({ ...event, source_record_uri: null }))
+    .sort((left, right) => left.occurred_at.localeCompare(right.occurred_at))
   const workOrders = workOrderEvidence
     .filter((record) => record.workOrderId || record.evidenceUri)
     .map((record) => ({
@@ -360,10 +365,13 @@ export function buildRequestDetail(
         required_spare_id: record.requiredSpareId ?? null,
         required_spare_name: record.requiredSpareName ?? null,
         stock_status: record.stockStatus ?? null,
+        source_record_uri: record.evidenceSourceRecordUri,
+        delay_event_id: record.delayEventId,
+        delay_reason: record.delayReason,
       }))
   return {
     request,
-    stage_lead_times: workflowTimeline.map((record) => ({
+    stage_lead_times: distinctCaseRows(workflowTimeline.map((record) => ({
           stage: canonicalStage(record.stageLabel ?? record.stageUri),
           entered_at: record.enteredAt ?? '',
           exited_at: record.exitedAt ?? null,
@@ -371,17 +379,20 @@ export function buildRequestDetail(
           threshold_hours: record.thresholdHours ?? null,
           is_bottleneck: record.delayHours == null ? null : record.delayHours > 0,
           delay_hours: record.delayHours ?? null,
-        })),
+        }))),
     timeline,
-    work_orders: workOrders,
-    validation_results: validationEvidence.filter((record) => record.validationId || record.evidenceUri).map((record) => ({
+    work_orders: distinctCaseRows(workOrders),
+    validation_results: distinctCaseRows(validationEvidence.filter((record) => record.validationId || record.evidenceUri).map((record) => ({
       validation_id: record.validationId ?? record.evidenceUri!,
       validation_status: record.validationStatus ?? record.confidenceState ?? 'UNKNOWN',
       validator_id: record.validatorId ?? null,
       validation_started_at: record.validationStartedAt ?? record.evidenceTimestamp ?? null,
       validation_completed_at: record.validationCompletedAt ?? null,
       failure_reason: record.failureReason ?? null,
-    })),
+      source_record_uri: record.evidenceSourceRecordUri,
+      delay_event_id: record.delayEventId,
+      delay_reason: record.delayReason,
+    }))),
     telemetry_alerts: telemetryEvidence
       .filter((record) => record.telemetryAlertId || record.evidenceUri)
       .map((record) => ({
@@ -846,6 +857,16 @@ function pushTrace(trace: ProvenanceTraceItem[], item: ProvenanceTraceItem) {
     return
   }
   trace.push(item)
+}
+
+function distinctCaseRows<T>(rows: T[], display: (row: T) => unknown = (row) => row): T[] {
+  const seen = new Set<string>()
+  return rows.filter((row) => {
+    const key = JSON.stringify(display(row))
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 function uniqueTrustFindingEvidence(records: SemanticIncidentEvidenceRecord[]): SemanticIncidentEvidenceRecord[] {

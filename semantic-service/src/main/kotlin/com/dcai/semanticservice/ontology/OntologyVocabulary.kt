@@ -156,6 +156,8 @@ object Dcai {
     val hasTelemetryStatus = property("hasTelemetryStatus")
     val hasTelemetryState = property("hasTelemetryState")
     val hasValidationId = property("hasValidationId")
+    val hasDelayEventId = property("hasDelayEventId")
+    val hasDelayReason = property("hasDelayReason")
     val hasValidationStatus = property("hasValidationStatus")
     val hasValidationState = property("hasValidationState")
     val hasWorkOrderId = property("hasWorkOrderId")

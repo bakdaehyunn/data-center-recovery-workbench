@@ -247,6 +247,8 @@ class SourceExtractRdfMapper {
                 canonicalModel.add(evidence, Dcai.hasWorkOrderState, controlledState(Dcai.WorkOrderStatus, "work-order-status", it))
             }
             record.assignedTeam?.let { canonicalModel.add(evidence, Dcai.hasAssignedTeam, it) }
+            record.delayEventId?.let { canonicalModel.add(evidence, Dcai.hasDelayEventId, it) }
+            record.delayReason?.let { canonicalModel.add(evidence, Dcai.hasDelayReason, it) }
             derivedFrom(evidence, record)
         }
 

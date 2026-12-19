@@ -24,7 +24,8 @@ class FileSourceExtractLoaderTest {
         assertEquals(2, batch.dependencies.size)
         assertEquals(1, batch.workflowEvents.size)
         assertEquals(1, batch.impacts.size)
-        assertEquals(1, batch.evidence.size)
+        assertEquals(3, batch.evidence.size)
+        assertEquals(setOf("VAL-001", "WO-001"), batch.evidence.filter { it.delayEventId == "EVT-001" }.map { it.evidenceId }.toSet())
     }
 
     @Test

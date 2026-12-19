@@ -341,6 +341,9 @@ class SemanticResponseSerializer {
                     record.impactUri?.let { put("impactUri", it) }
                     record.evidenceUri?.let { put("evidenceUri", it) }
                     record.evidenceClassUri?.let { put("evidenceClassUri", it) }
+                    record.evidenceSourceRecordUri?.let { put("evidenceSourceRecordUri", it) }
+                    record.delayEventId?.let { put("delayEventId", it) }
+                    record.delayReason?.let { put("delayReason", it) }
                     record.evidenceTimestamp?.let { put("evidenceTimestamp", it) }
                     record.confidenceState?.let { put("confidenceState", it) }
                     record.metricName?.let { put("metricName", it) }

@@ -13,6 +13,9 @@ SELECT
   ?impact
   ?evidence
   ?evidenceClass
+  ?evidenceSourceRecord
+  ?delayEventId
+  ?delayReason
   ?evidenceTimestamp
   ?confidenceState
   ?metricName
@@ -54,13 +57,16 @@ WHERE {
         dcai:impactForIncident ?incident .
     }
     OPTIONAL {
-      ?evidence rdf:type/rdfs:subClassOf* dcai:EvidenceRecord ;
-        dcai:supportsFact ?supportedFact .
-      FILTER(?supportedFact = ?incident || (BOUND(?impact) && ?supportedFact = ?impact))
-      OPTIONAL {
-        ?evidence a ?evidenceClass .
-        FILTER(?evidenceClass IN (dcai:TelemetryEvidence, dcai:ValidationEvidence, dcai:WorkOrderEvidence, dcai:EvidenceRecord))
+      { ?evidence dcai:supportsFact ?incident . }
+      UNION {
+        ?evidence dcai:supportsFact ?impact .
+        ?impact a dcai:ImpactObservation ; dcai:impactForIncident ?incident .
       }
+      ?evidence a ?evidenceClass .
+      VALUES ?evidenceClass { dcai:TelemetryEvidence dcai:ValidationEvidence dcai:WorkOrderEvidence dcai:EvidenceRecord }
+      OPTIONAL { ?evidence prov:wasDerivedFrom ?evidenceSourceRecord . }
+      OPTIONAL { ?evidence dcai:hasDelayEventId ?delayEventId . }
+      OPTIONAL { ?evidence dcai:hasDelayReason ?delayReason . }
       OPTIONAL { ?evidence dcai:hasEvidenceTimestamp ?evidenceTimestamp . }
       OPTIONAL { ?evidence dcai:hasConfidenceState ?confidenceState . }
       OPTIONAL { ?evidence dcai:hasMetricName ?metricName . }

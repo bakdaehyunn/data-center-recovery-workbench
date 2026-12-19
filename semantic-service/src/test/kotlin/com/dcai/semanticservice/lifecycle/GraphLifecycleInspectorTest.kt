@@ -57,11 +57,11 @@ class GraphLifecycleInspectorTest {
         assertEquals(1, result.canonicalGraph?.incidentCount)
         assertEquals(3, result.canonicalGraph?.assetCount)
         assertEquals(2, result.canonicalGraph?.dependencyEdgeCount)
-        assertEquals(11, result.provenanceGraph?.sourceRecordCount)
+        assertEquals(13, result.provenanceGraph?.sourceRecordCount)
         assertEquals(1, result.provenanceGraph?.promotionActivityCount)
-        assertEquals(3, result.reasoningGraph?.findingCount)
+        assertEquals(5, result.reasoningGraph?.findingCount)
         assertEquals(1, result.reasoningGraph?.restoreReadinessFindingCount)
-        assertEquals(0, result.reasoningGraph?.trustFindingCount)
+        assertEquals(1, result.reasoningGraph?.trustFindingCount)
     }
 
     @Test

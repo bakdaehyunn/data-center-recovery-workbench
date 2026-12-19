@@ -102,6 +102,12 @@ dcai:validationCompletedAt rdf:type owl:DatatypeProperty ;
 dcai:hasFailureReason rdf:type owl:DatatypeProperty ;
   rdfs:domain dcai:ValidationEvidence ;
   rdfs:range xsd:string .
+dcai:hasDelayEventId rdf:type owl:DatatypeProperty ;
+  rdfs:domain dcai:EvidenceRecord ;
+  rdfs:range xsd:string .
+dcai:hasDelayReason rdf:type owl:DatatypeProperty ;
+  rdfs:domain dcai:EvidenceRecord ;
+  rdfs:range xsd:string .
 dcai:hasWorkOrderId rdf:type owl:DatatypeProperty ;
   rdfs:domain dcai:WorkOrderEvidence ;
   rdfs:range xsd:string .

@@ -49,7 +49,9 @@ import {
   type SemanticValidationSummaryRecord,
 } from './recoveryCaseMappers'
 
-export async function openRecoveryCase(infrastructureRequestId: string, signal?: AbortSignal): Promise<RecoveryCaseSession> {
+export type RecoveryCaseScope = 'full' | 'evidence'
+
+export async function openRecoveryCase(infrastructureRequestId: string, signal?: AbortSignal, scope: RecoveryCaseScope = 'full'): Promise<RecoveryCaseSession> {
   const query = <T,>(queryId: Parameters<typeof postSemanticQuery<T>>[0], parameters: Record<string, string> = {}) => (
     postSemanticQuery<T>(queryId, parameters, { signal })
   )
@@ -133,12 +135,14 @@ export async function openRecoveryCase(infrastructureRequestId: string, signal?:
   const loaders: { kind: RecoveryCaseResource['kind']; load: () => Promise<RecoveryCaseResource> }[] = [
     { kind: 'timeline', load: loadTimeline },
     { kind: 'evidence', load: loadEvidence },
+  ]
+  if (scope === 'full') loaders.push(
     { kind: 'impact', load: loadImpact },
     { kind: 'actions', load: loadActions },
     { kind: 'ai', load: loadAi },
     { kind: 'playback', load: loadPlayback },
     { kind: 'topology', load: loadTopology },
-  ]
+  )
   let resourceLoad: Promise<RecoveryCaseResourceOutcome[]> | undefined
   return {
     core: buildRequestDetail(request, detailRecord),

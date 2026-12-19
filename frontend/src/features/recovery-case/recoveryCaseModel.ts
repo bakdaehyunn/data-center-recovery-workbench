@@ -110,6 +110,7 @@ export type TimelineEvent = {
   reason_code: string | null
   message: string | null
   source_record_uri: string | null
+  timing?: Pick<StageLeadTime, 'duration_hours' | 'delay_hours' | 'threshold_hours'>
 }
 
 export type ProvenanceTraceItem = {
@@ -269,7 +270,13 @@ export type DynamicPlaybackItem = {
   reasoning_graph_uri: string | null
 }
 
-export type WorkOrder = {
+type EvidenceSource = {
+  source_record_uri?: string
+  delay_event_id?: string
+  delay_reason?: string
+}
+
+export type WorkOrder = EvidenceSource & {
   work_order_id: string
   assigned_team: string
   assigned_engineer_id: string | null
@@ -287,14 +294,14 @@ export type RequestDetail = {
   stage_lead_times: StageLeadTime[]
   timeline: TimelineEvent[]
   work_orders: WorkOrder[]
-  validation_results: {
+  validation_results: (EvidenceSource & {
     validation_id: string
     validation_status: string
     validator_id: string | null
     validation_started_at: string | null
     validation_completed_at: string | null
     failure_reason: string | null
-  }[]
+  })[]
   telemetry_alerts: {
     telemetry_alert_id: string
     asset_id: string
