@@ -109,7 +109,9 @@ export function RecoveryChatPage() {
               const { question, kind } = turn
               return (
                 <article key={turn.interactionId} ref={index === turns.length - 1 ? latestTurn : undefined}>
+                  <div className="chat-speaker chat-speaker-user">You</div>
                   <p className="runbook-question">{question}</p>
+                  <div className="chat-speaker">Recovery Chat</div>
                   <div className="runbook-answer">
                     {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id, revision) => {
                       sourceTrigger.current = button
@@ -131,7 +133,7 @@ export function RecoveryChatPage() {
             ask(question)
             setDraft('')
           }}>
-            <input ref={questionInput} aria-label="Ask about recovery" placeholder="Ask about recovery" maxLength={500} value={draft} onChange={(event) => setDraft(event.target.value)} />
+            <input ref={questionInput} aria-label="Ask about recovery" placeholder="복구 상태나 다음 확인을 물어보세요" maxLength={500} value={draft} onChange={(event) => setDraft(event.target.value)} />
             <button className="button primary" type="submit" disabled={!draft.trim()}><ArrowUp size={16} aria-hidden="true" /> Send</button>
           </form>
         </section>

@@ -4,7 +4,7 @@
 
 | 파일 | 화면과 촬영 상태 | 이미지 크기 |
 | --- | --- | --- |
-| `recovery-chat-preview.jpg` | `/` · 복구 판단 질문에 응답하고 오른쪽에 최초 검증 실패 `VAL-001`을 표시합니다. | 1440 × 960 |
+| `recovery-chat-preview.jpg` | `/` · 복구 판단 질문에 응답하고 오른쪽에 최초 검증 실패 `VAL-001`을 표시합니다. | 1200 × 680 |
 | `dashboard-preview.jpg` | `/recovery-queue` · UPS 사고 한 건의 단계, 복구 차단, 다음 확인을 표시합니다. | 1440 × 960 |
 | `follow-up-detail-preview.jpg` | 채팅에서 연 `INC-001` 인수인계 · 기준 시각, 미결 조치, 검증 실패 원문을 표시합니다. | 1440 × 960 |
 | `dashboard-mobile-preview.jpg` | `/recovery-queue` · 모바일에서 UPS 대기 목록을 표시합니다. | 390 × 844 |
