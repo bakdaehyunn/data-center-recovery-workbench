@@ -1,5 +1,5 @@
 import type { RequestDetail } from './recoveryCaseModel'
-import { koreanHours, koreanValue } from './recoveryContent'
+import { koreanHours, koreanValue } from '../../utils/recoveryContent'
 
 type Runbook = {
   id: string

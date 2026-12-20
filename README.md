@@ -8,13 +8,17 @@
 
 복구 운영 채팅에서는 **검증 단계 경과 2시간, 데모 런북 기준 초과 1시간**을 확인할 수 있습니다. A측 입력이 공급되지 않아 검증이 보류됐습니다. 기준은 런북 `RB-UPS-RECOVERY-001` v1.0.0 §2에서, 실제 지연 사유는 검증 로그 `VAL-001`과 작업지시 `WO-001`에서 가져옵니다. [채팅과 런북 근거](docs/assets/recovery-chat-preview.jpg) · [최종 승인 단계](docs/assets/recovery-replay-approved.jpg)
 
-[복구 대기 목록](docs/assets/dashboard-preview.jpg) · [사고 상세](docs/assets/follow-up-detail-preview.jpg) · [모바일 대기 목록](docs/assets/dashboard-mobile-preview.jpg) · [캡처 재현 조건](docs/assets/README.md)
+| 복구 대기 목록 | INC-001 사고 상세 |
+| --- | --- |
+| [![한국어 상태와 차단 사유를 표시한 복구 대기 목록](docs/assets/dashboard-preview.jpg)](docs/assets/dashboard-preview.jpg) | [![한국어 판단과 검증 실패 근거를 표시한 사고 상세](docs/assets/follow-up-detail-preview.jpg)](docs/assets/follow-up-detail-preview.jpg) |
+
+[모바일 대기 목록](docs/assets/dashboard-mobile-preview.jpg) · [캡처 재현 조건](docs/assets/README.md)
 
 ## 현재 구성
 
 합성 운영 기록을 Kotlin에서 검증하고 RDF로 변환해 Fuseki/TDB2에 반영합니다. React 채팅과 사고 화면은 비공개 Kotlin API를 통해 기록과 런북을 조회합니다. 기본 조회에서 `INC-001`의 최초 검증 실패와 서명 대기를 확인할 수 있고, 별도 복구 재생에서 최종 승인까지 따라갈 수 있습니다.
 
-별도 수집 시뮬레이터에서는 같은 사고의 합성 기록을 시간차로 받아 **채팅과 사고 상세의 판단이 실제 조회 경로에서 갱신되는 과정**을 확인합니다. 메뉴·버튼·항목명은 영어로, 채팅과 재생의 질문·답변·근거 설명은 한국어로 표시합니다. 오른쪽 패널의 **Original text**에서 출처 원문을 펼쳐 볼 수 있습니다. [통합 시스템 설계](docs/01_architecture.md)
+별도 수집 시뮬레이터에서는 같은 사고의 합성 기록을 시간차로 받아 **채팅과 사고 상세의 판단이 실제 조회 경로에서 갱신되는 과정**을 확인합니다. 메뉴·버튼·항목명은 영어로 유지하고, 채팅·재생·사고 목록·상세의 상태와 근거 설명은 한국어로 표시합니다. 원문이 있는 근거는 **Original text**에서 확인할 수 있습니다. 등록된 번역이 없는 설명은 원문을 제공합니다. [통합 시스템 설계](docs/01_architecture.md)
 
 ## 운영 시나리오와 검증
 

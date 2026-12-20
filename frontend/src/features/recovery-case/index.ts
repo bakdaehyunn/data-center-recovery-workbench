@@ -12,6 +12,6 @@ export {
   type RunbookCitation,
 } from './runbookGuidanceModel'
 export { useRecoveryCase } from './useRecoveryCase'
-export { koreanContent, koreanHours, koreanValue } from './recoveryContent'
+export { koreanContent, koreanHours, koreanValue } from '../../utils/recoveryContent'
 export { SimulationDecision, SimulationEvidenceDetails } from './SimulationDecision'
 export type { SimulationEvidence } from './simulationReview'

@@ -1,5 +1,5 @@
 import { SimulationDecision } from './SimulationDecision'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -32,15 +32,12 @@ import { submitOntologyActionRequest } from '../../ontologyActionApi'
 import { AppShell } from '../../app/AppShell'
 import { Disclosure, EmptyState, ErrorState, LoadingState, Metric, StatusBadge, type Tone } from '../../components/ui'
 import {
-  evidenceLabel,
   evidenceTone,
-  formatDateTime,
-  formatHours,
   priorityTone,
-  readinessLabel,
   readinessTone,
-  titleCase,
 } from '../../utils/format'
+import { OperationalText } from '../../components/OperationalText'
+import { koreanAsset, koreanContent, koreanDateTime, koreanDuration, koreanEvidence, koreanValue } from '../../utils/recoveryContent'
 import { actionAvailability, buildActionSubmission, type ActionInputValues } from './actionUtils'
 import { useRecoveryCase } from './useRecoveryCase'
 import { hasRunbookAssignment } from './runbookGuidanceModel'
@@ -68,8 +65,8 @@ export function RecoveryCasePage() {
     <AppShell>
       <div className="case-page">
         <div className="case-breadcrumbs"><Link to="/recovery-queue"><ArrowLeft size={14} /> Recovery Queue</Link><ChevronRight size={14} /><span>{detail?.request.request_number ?? incidentId}</span></div>
-        {loading && !detail ? <LoadingState label="Loading recovery case" /> : null}
-        {error && !detail ? <ErrorState message={error} retry={refresh} /> : null}
+        {loading && !detail ? <LoadingState label="사고 상세를 불러오는 중입니다" /> : null}
+        {error && !detail ? <ErrorState message="사고 상세를 불러오지 못했습니다." retry={refresh} /> : null}
         {detail ? (
           <>
             <CaseHeader detail={detail} onBack={() => navigate(-1)} onRefresh={refresh} loading={loading} />
@@ -120,22 +117,22 @@ function CaseHeader({ detail, onBack, onRefresh, loading }: { detail: RequestDet
         <button type="button" className="icon-button quiet" onClick={onBack} aria-label="Go back"><ArrowLeft size={17} /></button>
         <div className="case-identity">
           <div><span className="eyebrow">Recovery case</span><h1>{row.request_number}</h1></div>
-          <p>{row.request_title}</p>
+          <OperationalText source={row.request_title} />
           <div className="case-badges">
-            <StatusBadge label={titleCase(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} />
-            <StatusBadge label={readinessLabel(detail.restore_readiness.status)} tone={readinessTone(detail.restore_readiness.status)} />
-            <StatusBadge label={evidenceLabel(detail.impact_confidence_status, detail.impact_trust_flags.length)} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} />
+            <StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} />
+            <StatusBadge label={koreanValue(detail.restore_readiness.status)} tone={readinessTone(detail.restore_readiness.status)} />
+            <StatusBadge label={koreanEvidence(detail.impact_confidence_status, detail.impact_trust_flags.length)} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} />
           </div>
         </div>
         <button type="button" className="icon-button quiet" onClick={onRefresh} aria-label="Refresh recovery case"><RefreshCcw size={17} className={loading ? 'spin' : ''} /></button>
       </div>
       <dl className="case-header-facts">
-        <div><dt>Current stage</dt><dd>{titleCase(row.current_stage)}</dd></div>
-        <div><dt>Time blocked</dt><dd>{formatHours(row.hours_in_current_stage)}</dd></div>
-        <div><dt>Owner</dt><dd>{owner}</dd></div>
+        <div><dt>Current stage</dt><dd>{koreanValue(row.current_stage)}</dd></div>
+        <div><dt>Time blocked</dt><dd>{koreanDuration(row.hours_in_current_stage)}</dd></div>
+        <div><dt>Owner</dt><dd>{koreanValue(owner)}</dd></div>
         <div><dt>Exposure</dt><dd>{knownMetric(row.affected_gpu_count)} GPUs · {knownMetric(row.estimated_capacity_risk_kw, ' kW')}</dd></div>
       </dl>
-      <div className="case-primary-action"><span>Recommended next action</span><strong>{row.recommended_action}</strong></div>
+      <div className="case-primary-action"><span>Recommended next action</span><OperationalText source={row.recommended_action} /></div>
     </header>
   )
 }
@@ -145,24 +142,24 @@ export function RecoveryCaseOverview({ detail, semantic, showChatLink = false }:
   return (
     <div className="workspace-stack">
       <section className="decision-brief">
-        <div className="decision-main"><span className="eyebrow">Operational brief</span><h2>{row.request_title}</h2><p>{detail.restore_readiness.summary ?? row.reason_summary}</p></div>
-        <div className="decision-callout"><span>Decision now</span><strong>{row.recommended_action}</strong><small>Prioritized from the active blocker, exposure, and evidence state.</small></div>
+        <div className="decision-main"><span className="eyebrow">Operational brief</span><h2 title={row.request_title}>{koreanContent(row.request_title) ?? row.request_number}</h2><OperationalText source={detail.restore_readiness.summary ?? row.reason_summary} /></div>
+        <div className="decision-callout"><span>Decision now</span><OperationalText source={row.recommended_action} /><small>현재 차단 요인, 영향 범위, 근거 상태를 반영한 우선 조치입니다.</small></div>
       </section>
       {showChatLink && hasRunbookAssignment(row.incident_id) ? <Link className="button secondary case-chat-link" to="/">Open Recovery Chat</Link> : null}
       {showChatLink && row.incident_id === 'INC-001' ? <Link className="button secondary case-chat-link" to="/recovery-replay">Replay INC-001 recovery</Link> : null}
       <section className="case-metrics four">
-        <Metric label="Blocker" value={titleCase(row.current_stage)} detail={`${formatHours(row.hours_in_current_stage)} in current stage`} tone="critical" icon={<Clock3 size={17} />} />
-        <Metric label="Affected GPUs" value={knownMetric(row.affected_gpu_count)} detail={`${knownMetric(row.estimated_capacity_risk_kw, ' kW')} exposed`} tone={row.affected_gpu_count == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />
-        <Metric label="Redundancy" value={titleCase(row.redundancy_state)} detail={row.mitigation_status ? `Mitigation: ${titleCase(row.mitigation_status)}` : 'No mitigation state'} tone={row.redundancy_state?.includes('LOST') ? 'critical' : 'neutral'} icon={<ShieldCheck size={17} />} />
-        <Metric label="Evidence" value={evidenceLabel(detail.impact_confidence_status, detail.impact_trust_flags.length)} detail={semantic?.incidentEvidence?.found ? 'Incident evidence linked' : 'Evidence link requires review'} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} icon={<Database size={17} />} />
+        <Metric label="Blocker" value={koreanValue(row.current_stage)} detail={`이 단계 경과 · ${koreanDuration(row.hours_in_current_stage)}`} tone="critical" icon={<Clock3 size={17} />} />
+        <Metric label="Affected GPUs" value={knownMetric(row.affected_gpu_count)} detail={`위험에 노출된 용량 · ${knownMetric(row.estimated_capacity_risk_kw, ' kW')}`} tone={row.affected_gpu_count == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />
+        <Metric label="Redundancy" value={koreanValue(row.redundancy_state)} detail={row.mitigation_status ? `완화 조치 · ${koreanValue(row.mitigation_status)}` : '완화 조치 상태 미기록'} tone={row.redundancy_state?.includes('LOST') ? 'critical' : 'neutral'} icon={<ShieldCheck size={17} />} />
+        <Metric label="Evidence" value={koreanEvidence(detail.impact_confidence_status, detail.impact_trust_flags.length)} detail={semantic?.incidentEvidence?.found ? '사고 근거 연결 확인' : '근거 연결 확인 필요'} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} icon={<Database size={17} />} />
       </section>
       <section className="workspace-section">
-        <div className="section-heading"><div><h2>Recovery progress</h2><p>The active stage and threshold breach are kept together for rapid shift handoff.</p></div></div>
+        <div className="section-heading"><div><h2>Recovery progress</h2><p>인계할 때 현재 단계와 기준 시간 초과 여부를 함께 확인할 수 있습니다.</p></div></div>
         <RecoveryTimeline detail={detail} />
       </section>
       <section className="overview-grid">
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Current ownership</h2><p>Who can move the case forward</p></div></div><WorkOrderSummary detail={detail} /></div>
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Latest activity</h2><p>Most recent operational evidence</p></div></div><ActivityList detail={detail} limit={4} /></div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Current ownership</h2><p>이 사고를 이어서 처리할 담당자</p></div></div><WorkOrderSummary detail={detail} /></div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Latest activity</h2><p>최근 운영 근거</p></div></div><ActivityList detail={detail} limit={4} /></div>
       </section>
     </div>
   )
@@ -177,7 +174,7 @@ function RecoveryTimeline({ detail }: { detail: RequestDetail }) {
         return (
           <li key={`${stage.stage}-${stage.entered_at}-${index}`} className={`${active ? 'active' : 'complete'} ${delayed ? 'delayed' : ''}`}>
             <div className="timeline-marker">{active ? <CircleDot size={17} /> : <CheckCircle2 size={16} />}</div>
-            <div><span>{titleCase(stage.stage)}</span><strong>{formatHours(stage.duration_hours)}</strong><small>{delayed ? `${formatHours(stage.delay_hours)} over threshold` : stage.threshold_hours == null ? 'Threshold unknown' : `Threshold ${formatHours(stage.threshold_hours)}`}</small></div>
+            <div><span>{koreanValue(stage.stage)}</span><strong>{koreanDuration(stage.duration_hours)}</strong><small>{delayed ? `기준보다 ${koreanDuration(stage.delay_hours)} 지연` : stage.threshold_hours == null ? '기준 시간 미확인' : `기준 ${koreanDuration(stage.threshold_hours)}`}</small></div>
           </li>
         )
       })}
@@ -186,26 +183,26 @@ function RecoveryTimeline({ detail }: { detail: RequestDetail }) {
 }
 
 function WorkOrderSummary({ detail }: { detail: RequestDetail }) {
-  if (!detail.work_orders.length) return <EmptyState title="No work order linked" description="Ownership evidence has not been attached to this case." />
-  return <div className="structured-list">{detail.work_orders.map((order) => <div key={order.work_order_id}><UserRound size={16} /><div><strong>{order.assigned_team}</strong><span>{titleCase(order.work_order_status)} · {order.assigned_engineer_id ?? 'Engineer unassigned'}</span>{order.required_spare_name ? <small>{order.required_spare_name} · {titleCase(order.stock_status)}</small> : null}</div></div>)}</div>
+  if (!detail.work_orders.length) return <EmptyState title="연결된 작업지시가 없습니다" description="이 사고에 담당 근거가 연결되어 있지 않습니다." />
+  return <div className="structured-list">{detail.work_orders.map((order) => <div key={order.work_order_id}><UserRound size={16} /><div><strong>{koreanValue(order.assigned_team)}</strong><span>{koreanValue(order.work_order_status)} · {koreanValue(order.assigned_engineer_id ?? 'Unassigned')}</span>{order.required_spare_name ? <small>{koreanAsset(order.required_spare_name)} · {koreanValue(order.stock_status)}</small> : null}</div></div>)}</div>
 }
 
 function ActivityList({ detail, limit }: { detail: RequestDetail; limit?: number }) {
   const events = limit ? detail.timeline.slice(0, limit) : detail.timeline
-  if (!events.length) return <EmptyState title="No activity recorded" description="No operational timeline events are attached to this case." />
-  return <div className="activity-list">{events.map((event) => <div key={`${event.event_id}-${event.occurred_at}`}><span className="activity-dot" /><div><strong>{event.message ?? titleCase(event.event_type)}</strong><span>{titleCase(event.stage)} · {formatDateTime(event.occurred_at)}</span><small>{titleCase(event.actor_type)}</small></div></div>)}</div>
+  if (!events.length) return <EmptyState title="기록된 활동이 없습니다" description="이 사고에 연결된 운영 이력이 없습니다." />
+  return <div className="activity-list">{events.map((event) => <div key={`${event.event_id}-${event.occurred_at}`}><span className="activity-dot" /><div><strong>{event.message ? <OperationalText source={event.message} /> : koreanValue(event.event_type)}</strong><span>{koreanValue(event.stage)} · {koreanDateTime(event.occurred_at)}</span><small>{koreanValue(event.actor_type)}</small></div></div>)}</div>
 }
 
 function RecoveryTab({ detail, onActionComplete }: { detail: RequestDetail; onActionComplete: () => void }) {
   return (
     <div className="workspace-stack">
-      <section className="workspace-section"><div className="section-heading"><div><h2>Recovery workflow</h2><p>Stage progress, threshold breaches, and the current intervention.</p></div></div><RecoveryTimeline detail={detail} /></section>
+      <section className="workspace-section"><div className="section-heading"><div><h2>Recovery workflow</h2><p>단계 진행 상태, 기준 시간 초과 여부, 현재 조치를 확인합니다.</p></div></div><RecoveryTimeline detail={detail} /></section>
       <ActionPanel detail={detail} onActionComplete={onActionComplete} />
       <section className="overview-grid">
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Work orders & dependencies</h2><p>Execution ownership for this recovery</p></div></div><WorkOrderSummary detail={detail} /></div>
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Operational activity</h2><p>Event history for shift handoff</p></div></div><ActivityList detail={detail} /></div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Work orders & dependencies</h2><p>이 사고의 복구 작업을 맡은 담당자</p></div></div><WorkOrderSummary detail={detail} /></div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Operational activity</h2><p>교대 인계를 위한 작업 이력</p></div></div><ActivityList detail={detail} /></div>
       </section>
-      <Disclosure title="Governance and audit history" summary={`${detail.action_audit_history.length} audited requests · ${detail.action_transition_history.length} transitions`}>
+      <Disclosure title="Governance and audit history" summary={`감사 요청 ${detail.action_audit_history.length}건 · 상태 변경 ${detail.action_transition_history.length}건`}>
         <AuditHistory detail={detail} />
       </Disclosure>
     </div>
@@ -231,31 +228,31 @@ function ActionPanel({ detail, onActionComplete }: { detail: RequestDetail; onAc
   }
   const requestAction = async (action: OntologyActionAffordance) => {
     const submission = buildActionSubmission(action, values)
-    if (!submission) { setError('Complete all required action fields before submitting.'); return }
+    if (!submission) { setError('요청을 보내기 전에 필수 항목을 입력하세요.'); return }
     setSubmitting(action.action_id)
     setNotice(null)
     setError(null)
     try {
       const result = await submitOntologyActionRequest(submission)
-      setNotice(`${action.label} requested · ${result.requestId}`)
+      setNotice(`조치 요청을 기록했습니다 · ${result.requestId}`)
       setEditing(null)
       onActionComplete()
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Action request failed.')
+      setError(requestError instanceof Error ? requestError.message : '조치 요청을 기록하지 못했습니다.')
     } finally {
       setSubmitting(null)
     }
   }
   return (
     <section className="workspace-section action-workspace">
-      <div className="section-heading"><div><h2>Available interventions</h2><p>Governed local actions preserve provenance and do not write back to source systems.</p></div><StatusBadge label="Audit only" tone="info" /></div>
+      <div className="section-heading"><div><h2>Available interventions</h2><p>조치 요청은 출처와 함께 로컬에 기록됩니다. 원천 시스템에는 쓰지 않습니다.</p></div><StatusBadge label="감사 기록 전용" tone="info" /></div>
       {notice ? <div className="inline-notice success" role="status"><CheckCircle2 size={16} />{notice}</div> : null}
-      {error ? <div className="inline-notice critical" role="alert"><AlertTriangle size={16} />{error}</div> : null}
-      {editing ? <div className="action-request-form" aria-label={`${editing.label} request form`}><div className="section-heading"><div><h3>{editing.label}</h3><p>Enter accountable operator inputs. Submission creates an audited local request only.</p></div><button className="button secondary" type="button" disabled={Boolean(submitting)} onClick={() => setEditing(null)}>Cancel</button></div><div className="decision-form-grid"><label><span>Actor ID</span><input value={values.actorId} onChange={(event) => setValues((current) => ({ ...current, actorId: event.target.value }))} required /></label>{editing.action_id === 'AssignEvidenceReview' ? <><label><span>Assigned team</span><input value={values.assignedTeam ?? ''} onChange={(event) => setValues((current) => ({ ...current, assignedTeam: event.target.value }))} required /></label><label><span>Assignee ID (optional)</span><input value={values.assigneeId ?? ''} onChange={(event) => setValues((current) => ({ ...current, assigneeId: event.target.value }))} /></label></> : null}{editing.action_id === 'RecordValidationReview' ? <label><span>Reviewed status</span><select value={values.reviewedStatus ?? ''} onChange={(event) => setValues((current) => ({ ...current, reviewedStatus: event.target.value }))}><option value="NEEDS_REVIEW">Needs review</option><option value="PASSED">Passed</option><option value="FAILED">Failed</option></select></label> : null}<label className="wide"><span>Action reason</span><textarea value={values.actionReason} onChange={(event) => setValues((current) => ({ ...current, actionReason: event.target.value }))} required /></label>{editing.action_id === 'RecordValidationReview' ? <label className="wide"><span>Review summary</span><textarea value={values.reviewSummary ?? ''} onChange={(event) => setValues((current) => ({ ...current, reviewSummary: event.target.value }))} required /></label> : null}<div className="decision-form-actions wide"><button className="button primary" type="button" disabled={Boolean(submitting)} onClick={() => void requestAction(editing)}>{submitting ? 'Requesting…' : 'Submit audited request'}</button></div></div></div> : null}
+      {error ? <div className="inline-notice critical" role="alert"><AlertTriangle size={16} /><OperationalText source={error} /></div> : null}
+      {editing ? <div className="action-request-form" aria-label={`${editing.label} request form`}><div className="section-heading"><div><h3>{koreanContent(editing.label) ?? koreanValue(editing.action_id)}</h3><p>운영자 입력을 작성하세요. 제출하면 로컬 감사 기록이 생성됩니다.</p></div><button className="button secondary" type="button" disabled={Boolean(submitting)} onClick={() => setEditing(null)}>Cancel</button></div><div className="decision-form-grid"><label><span>Actor ID</span><input value={values.actorId} onChange={(event) => setValues((current) => ({ ...current, actorId: event.target.value }))} required /></label>{editing.action_id === 'AssignEvidenceReview' ? <><label><span>Assigned team</span><input value={values.assignedTeam ?? ''} onChange={(event) => setValues((current) => ({ ...current, assignedTeam: event.target.value }))} required /></label><label><span>Assignee ID (optional)</span><input value={values.assigneeId ?? ''} onChange={(event) => setValues((current) => ({ ...current, assigneeId: event.target.value }))} /></label></> : null}{editing.action_id === 'RecordValidationReview' ? <label><span>Reviewed status</span><select value={values.reviewedStatus ?? ''} onChange={(event) => setValues((current) => ({ ...current, reviewedStatus: event.target.value }))}><option value="NEEDS_REVIEW">검토 필요</option><option value="PASSED">통과</option><option value="FAILED">실패</option></select></label> : null}<label className="wide"><span>Action reason</span><textarea value={values.actionReason} onChange={(event) => setValues((current) => ({ ...current, actionReason: event.target.value }))} required /></label>{editing.action_id === 'RecordValidationReview' ? <label className="wide"><span>Review summary</span><textarea value={values.reviewSummary ?? ''} onChange={(event) => setValues((current) => ({ ...current, reviewSummary: event.target.value }))} required /></label> : null}<div className="decision-form-actions wide"><button className="button primary" type="button" disabled={Boolean(submitting)} onClick={() => void requestAction(editing)}>{submitting ? '요청 중…' : 'Submit audited request'}</button></div></div></div> : null}
       {detail.ontology_actions.length ? <div className="action-list">{detail.ontology_actions.map((action) => {
         const availability = actionAvailability(action)
-        return <article key={action.action_id}><div className="action-icon"><Wrench size={17} /></div><div className="action-copy"><strong>{action.label}</strong><p>{action.description}</p><small>{availability.reason}</small></div><button type="button" className="button secondary" disabled={!availability.available || Boolean(submitting)} onClick={() => openAction(action)}>Configure request<ArrowRight size={14} /></button></article>
-      })}</div> : <EmptyState title="No governed intervention available" description="The current case has no action affordance from the approved semantic action catalog." />}
+        return <article key={action.action_id}><div className="action-icon"><Wrench size={17} /></div><div className="action-copy"><strong>{koreanContent(action.label) ?? koreanValue(action.action_id)}</strong><OperationalText source={action.description} /><OperationalText source={availability.reason} /></div><button type="button" className="button secondary" disabled={!availability.available || Boolean(submitting)} onClick={() => openAction(action)}>Configure request<ArrowRight size={14} /></button></article>
+      })}</div> : <EmptyState title="사용 가능한 조치 요청이 없습니다" description="승인된 조치 목록에서 이 사고에 해당하는 항목이 없습니다." />}
     </section>
   )
 }
@@ -263,29 +260,29 @@ function ActionPanel({ detail, onActionComplete }: { detail: RequestDetail; onAc
 function AuditHistory({ detail }: { detail: RequestDetail }) {
   const rows = detail.action_audit_history
   const transitions = detail.action_transition_history
-  if (!rows.length && !transitions.length) return <EmptyState title="No governed history yet" description="Governed action requests and lifecycle transitions will appear here with actor, status, and provenance." />
-  return <div className="workspace-stack">{rows.length ? <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Action</th><th>Status</th><th>Actor</th><th>Requested</th><th>Validation</th></tr></thead><tbody>{rows.map((row) => <tr key={row.execution_uri}><td>{row.action_type_label ?? titleCase(row.action_type_id)}</td><td><StatusBadge label={titleCase(row.action_status)} tone={statusTone(row.action_status)} /></td><td>{row.actor_id}</td><td>{formatDateTime(row.requested_at)}</td><td>{titleCase(row.validation_status)}</td></tr>)}</tbody></table></div> : null}{transitions.length ? <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Transition</th><th>Actor</th><th>Reason</th><th>Recorded</th></tr></thead><tbody>{transitions.map((row) => <tr key={row.transition_uri}><td>{row.from_state ? titleCase(row.from_state) : 'Initial'} → {titleCase(row.to_state)}</td><td>{row.actor_id}</td><td>{row.transition_reason}</td><td>{formatDateTime(row.generated_at)}</td></tr>)}</tbody></table></div> : null}</div>
+  if (!rows.length && !transitions.length) return <EmptyState title="감사 이력이 없습니다" description="조치 요청과 상태 변경이 기록되면 운영자, 상태, 출처를 볼 수 있습니다." />
+  return <div className="workspace-stack">{rows.length ? <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Action</th><th>Status</th><th>Actor</th><th>Requested</th><th>Validation</th></tr></thead><tbody>{rows.map((row) => <tr key={row.execution_uri}><td>{koreanContent(row.action_type_label ?? '') ?? koreanValue(row.action_type_id)}</td><td><StatusBadge label={koreanValue(row.action_status)} tone={statusTone(row.action_status)} /></td><td>{row.actor_id}</td><td>{koreanDateTime(row.requested_at)}</td><td>{koreanValue(row.validation_status)}</td></tr>)}</tbody></table></div> : null}{transitions.length ? <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Transition</th><th>Actor</th><th>Reason</th><th>Recorded</th></tr></thead><tbody>{transitions.map((row) => <tr key={row.transition_uri}><td>{row.from_state ? koreanValue(row.from_state) : 'Initial'} → {koreanValue(row.to_state)}</td><td>{row.actor_id}</td><td><OperationalText source={row.transition_reason} /></td><td>{koreanDateTime(row.generated_at)}</td></tr>)}</tbody></table></div> : null}</div>
 }
 
 function ImpactTab({ detail }: { detail: RequestDetail }) {
   const impact = detail.impact_snapshot
-  if (!impact) return <EmptyState title="No impact snapshot" description="Capacity and redundancy exposure has not been calculated for this case." />
-  const powerState = impact.power_redundancy_lost == null ? 'Unknown' : impact.power_redundancy_lost ? 'Lost' : 'Available'
-  const coolingState = impact.cooling_redundancy_lost == null ? 'Unknown' : impact.cooling_redundancy_lost ? 'Lost' : 'Available'
+  if (!impact) return <EmptyState title="영향 범위 기록이 없습니다" description="이 사고에 연결된 위험 용량과 이중화 영향 기록이 없습니다." />
+  const powerState = impact.power_redundancy_lost == null ?  '미확인' : impact.power_redundancy_lost ? '상실' : '사용 가능'
+  const coolingState = impact.cooling_redundancy_lost == null ?  '미확인' : impact.cooling_redundancy_lost ? '상실' : '사용 가능'
   return (
     <div className="workspace-stack">
-      <section className="impact-hero"><div><span className="eyebrow">Operational exposure</span><h2>{knownMetric(impact.affected_gpu_count, ' GPUs')} and {knownMetric(impact.estimated_capacity_risk_kw, ' kW')} remain at risk</h2><p>{knownMetric(impact.affected_rack_count, ' racks')} are included in the latest impact snapshot.</p></div><StatusBadge label={titleCase(impact.redundancy_state)} tone={impact.redundancy_state.includes('LOST') ? 'critical' : impact.redundancy_state === 'Unknown' ? 'neutral' : 'success'} /></section>
+      <section className="impact-hero"><div><span className="eyebrow">Operational exposure</span><h2>{knownMetric(impact.affected_gpu_count, ' GPUs')} · {knownMetric(impact.estimated_capacity_risk_kw, ' kW')} 위험 노출</h2><p>최근 영향 기록에 포함된 랙 · {knownMetric(impact.affected_rack_count)}</p></div><StatusBadge label={koreanValue(impact.redundancy_state)} tone={impact.redundancy_state.includes('LOST') ? 'critical' : impact.redundancy_state === 'Unknown' ? 'neutral' : 'success'} /></section>
       <section className="case-metrics four">
-        <Metric label="GPU capacity" value={knownMetric(impact.estimated_gpu_capacity_risk_pct, '%', 1)} detail={`${knownMetric(impact.affected_gpu_count)} affected GPUs`} tone={impact.estimated_gpu_capacity_risk_pct == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />
-        <Metric label="Power redundancy" value={powerState} detail="Power path state" tone={impact.power_redundancy_lost == null ? 'neutral' : impact.power_redundancy_lost ? 'critical' : 'success'} icon={<Zap size={17} />} />
-        <Metric label="Cooling redundancy" value={coolingState} detail="Cooling path state" tone={impact.cooling_redundancy_lost == null ? 'neutral' : impact.cooling_redundancy_lost ? 'critical' : 'success'} icon={<Activity size={17} />} />
-        <Metric label="Thermal exposure" value={knownMetric(impact.thermal_breach_minutes, 'm')} detail="Breach duration" tone={impact.thermal_breach_minutes == null ? 'neutral' : impact.thermal_breach_minutes ? 'warning' : 'success'} icon={<Thermometer size={17} />} />
+        <Metric label="GPU capacity" value={knownMetric(impact.estimated_gpu_capacity_risk_pct, '%', 1)} detail={`영향받은 GPU ${knownMetric(impact.affected_gpu_count)}`} tone={impact.estimated_gpu_capacity_risk_pct == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />
+        <Metric label="Power redundancy" value={powerState} detail="전원 경로 상태" tone={impact.power_redundancy_lost == null ? 'neutral' : impact.power_redundancy_lost ? 'critical' : 'success'} icon={<Zap size={17} />} />
+        <Metric label="Cooling redundancy" value={coolingState} detail="냉각 경로 상태" tone={impact.cooling_redundancy_lost == null ? 'neutral' : impact.cooling_redundancy_lost ? 'critical' : 'success'} icon={<Activity size={17} />} />
+        <Metric label="Thermal exposure" value={knownMetric(impact.thermal_breach_minutes, 'm')} detail="온도 기준 초과 시간" tone={impact.thermal_breach_minutes == null ? 'neutral' : impact.thermal_breach_minutes ? 'warning' : 'success'} icon={<Thermometer size={17} />} />
       </section>
       <section className="overview-grid">
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Recovery dependencies</h2><p>Vendor, spare, and mitigation state</p></div></div><div className="evidence-rows"><EvidenceRow label="Vendor state" value={titleCase(impact.vendor_status)} detail={impact.vendor_eta_at ? `ETA ${formatDateTime(impact.vendor_eta_at)}` : 'No ETA recorded'} tone={impact.vendor_status.includes('MISSED') ? 'critical' : 'neutral'} /><EvidenceRow label="Mitigation" value={titleCase(impact.mitigation_status)} detail="Latest operating state" tone={impact.mitigation_status.includes('DEGRADED') ? 'warning' : 'success'} /><EvidenceRow label="Snapshot source" value={titleCase(impact.source_system)} detail={formatDateTime(impact.snapshot_at)} /></div></div>
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Telemetry evidence</h2><p>Readings attached to the impact snapshot</p></div></div>{impact.telemetry_readings.length ? <div className="evidence-rows">{impact.telemetry_readings.map((reading) => <EvidenceRow key={reading.metric} label={titleCase(reading.metric)} value={`${reading.value} ${reading.unit}`} detail={titleCase(reading.status)} tone={reading.status.includes('CRITICAL') ? 'critical' : reading.status.includes('WARNING') ? 'warning' : 'neutral'} />)}</div> : <EmptyState title="No telemetry readings" description="The impact snapshot has no attached telemetry readings." />}</div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Recovery dependencies</h2><p>공급업체, 예비 부품, 완화 조치 상태</p></div></div><div className="evidence-rows"><EvidenceRow label="Vendor state" value={koreanValue(impact.vendor_status)} detail={impact.vendor_eta_at ? `ETA ${koreanDateTime(impact.vendor_eta_at)}` : '도착 예정 시각 미기록'} tone={impact.vendor_status.includes('MISSED') ? 'critical' : 'neutral'} /><EvidenceRow label="Mitigation" value={koreanValue(impact.mitigation_status)} detail="최근 운영 상태" tone={impact.mitigation_status.includes('DEGRADED') ? 'warning' : 'success'} /><EvidenceRow label="Snapshot source" value={koreanValue(impact.source_system)} detail={koreanDateTime(impact.snapshot_at)} /></div></div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Telemetry evidence</h2><p>영향 기록에 연결된 측정값</p></div></div>{impact.telemetry_readings.length ? <div className="evidence-rows">{impact.telemetry_readings.map((reading) => <EvidenceRow key={reading.metric} label={koreanValue(reading.metric)} value={`${reading.value} ${reading.unit}`} detail={koreanValue(reading.status)} tone={reading.status.includes('CRITICAL') ? 'critical' : reading.status.includes('WARNING') ? 'warning' : 'neutral'} />)}</div> : <EmptyState title="원격 측정값이 없습니다" description="이 영향 기록에 연결된 측정값이 없습니다." />}</div>
       </section>
-      <Disclosure title="Priority score inputs" summary="Explain why this case ranks where it does"><div className="score-grid">{[
+      <Disclosure title="Priority score inputs" summary="사고 우선순위 산정에 사용한 값"><div className="score-grid">{[
         ['Downtime', detail.request.downtime_score], ['Stage delay', detail.request.stage_delay_score], ['Capacity risk', detail.request.capacity_risk_score], ['Redundancy risk', detail.request.redundancy_risk_score], ['Thermal risk', detail.request.thermal_risk_score], ['Vendor risk', detail.request.vendor_eta_risk_score],
       ].map(([label, value]) => <div key={String(label)}><span>{label}</span><strong>{knownMetric(value as number | null, '', 1)}</strong></div>)}</div></Disclosure>
     </div>
@@ -293,7 +290,7 @@ function ImpactTab({ detail }: { detail: RequestDetail }) {
 }
 
 function knownMetric(value: number | null, suffix = '', fractionDigits = 0): string {
-  return value == null ? 'Unknown' : `${value.toFixed(fractionDigits)}${suffix}`
+  return value == null ? '미확인' : `${value.toFixed(fractionDigits)}${suffix}`
 }
 
 function EvidenceTab({ detail, semantic }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null }) {
@@ -302,26 +299,26 @@ function EvidenceTab({ detail, semantic }: { detail: RequestDetail; semantic: Pa
   const evidenceStatus = detail.impact_confidence_status
   const evidenceTrusted = evidenceStatus === 'TRUSTED' && detail.impact_trust_flags.length === 0
   const evidenceVerdict = detail.impact_trust_flags.length
-    ? 'Review the evidence before relying on this recommendation'
+    ? '권장 조치를 적용하기 전에 근거를 검토하세요'
     : evidenceTrusted
-      ? 'Evidence is trusted for the latest analysis run'
-      : 'No authoritative evidence verdict is available'
+      ? '최근 분석에서 근거 신뢰 상태가 확인됐습니다'
+      : '확인된 근거 평가가 없습니다'
   const incidentEvidence = semantic?.incidentEvidence
-  const incidentEvidenceLabel = incidentEvidence == null ? 'Unknown' : incidentEvidence.found ? 'Linked' : 'Missing'
+  const incidentEvidenceLabel = incidentEvidence == null ? '미확인' : incidentEvidence.found ? '연결됨' : '누락'
   return (
     <div className="workspace-stack">
-      <section className="evidence-verdict"><div className={`verdict-icon ${evidenceTrusted ? 'success' : 'warning'}`}>{evidenceTrusted ? <ShieldCheck size={22} /> : <AlertTriangle size={22} />}</div><div><span className="eyebrow">Evidence verdict</span><h2>{evidenceVerdict}</h2><p>{detail.restore_readiness.summary ?? 'No restore-readiness caveat was recorded.'}</p></div></section>
+      <section className="evidence-verdict"><div className={`verdict-icon ${evidenceTrusted ? 'success' : 'warning'}`}>{evidenceTrusted ? <ShieldCheck size={22} /> : <AlertTriangle size={22} />}</div><div><span className="eyebrow">Evidence verdict</span><h2>{evidenceVerdict}</h2><OperationalText source={detail.restore_readiness.summary ?? '복구 준비 상태에 관한 추가 기록이 없습니다.'} /></div></section>
       <section className="case-metrics four">
-        <Metric label="Impact confidence" value={titleCase(detail.impact_confidence_status)} detail={`${detail.impact_trust_flags.length} issue${detail.impact_trust_flags.length === 1 ? '' : 's'}`} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} icon={<ShieldCheck size={17} />} />
-        <Metric label="Source quality" value={detail.quality_flags.length ? 'Needs review' : evidenceTrusted ? 'Current' : 'Unknown'} detail={`${detail.quality_flags.length} source flag${detail.quality_flags.length === 1 ? '' : 's'}`} tone={detail.quality_flags.length ? 'warning' : evidenceTrusted ? 'success' : 'neutral'} icon={<Database size={17} />} />
-        <Metric label="Graph validation" value={titleCase(validationStatus)} detail={validationStatus === 'UNKNOWN' ? 'No authoritative validation summary' : `${semantic?.validation?.issue_count ?? 0} validation issues`} tone={validationPassed ? 'success' : validationStatus === 'UNKNOWN' ? 'neutral' : 'warning'} icon={<CheckCircle2 size={17} />} />
-        <Metric label="Incident evidence" value={incidentEvidenceLabel} detail="Incident-to-asset assertion" tone={incidentEvidence == null ? 'neutral' : incidentEvidence.found ? 'success' : 'critical'} icon={<GitBranch size={17} />} />
+        <Metric label="Impact confidence" value={koreanValue(detail.impact_confidence_status)} detail={`근거 문제 ${detail.impact_trust_flags.length}건`} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} icon={<ShieldCheck size={17} />} />
+        <Metric label="Source quality" value={detail.quality_flags.length ? '검토 필요' : evidenceTrusted ? '최신' : '미확인'} detail={`원천 점검 항목 ${detail.quality_flags.length}건`} tone={detail.quality_flags.length ? 'warning' : evidenceTrusted ? 'success' : 'neutral'} icon={<Database size={17} />} />
+        <Metric label="Graph validation" value={koreanValue(validationStatus)} detail={validationStatus === 'UNKNOWN' ? '확인된 검증 요약 없음' : `검증 문제 ${semantic?.validation?.issue_count ?? 0}건`} tone={validationPassed ? 'success' : validationStatus === 'UNKNOWN' ? 'neutral' : 'warning'} icon={<CheckCircle2 size={17} />} />
+        <Metric label="Incident evidence" value={incidentEvidenceLabel} detail="사고와 영향 자산의 연결" tone={incidentEvidence == null ? 'neutral' : incidentEvidence.found ? 'success' : 'critical'} icon={<GitBranch size={17} />} />
       </section>
       <section className="overview-grid">
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Evidence issues</h2><p>What needs verification before use</p></div></div>{detail.impact_trust_flags.length ? <div className="issue-list">{detail.impact_trust_flags.map((flag, index) => <article key={`${flag.issue_type}-${index}`}><AlertTriangle size={16} /><div><strong>{titleCase(flag.issue_type)}</strong><p>{flag.message}</p><small>{titleCase(flag.severity)}</small></div></article>)}</div> : <EmptyState title="No impact evidence issues" description="Impact evidence matches the latest analysis run." />}</div>
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Validation records</h2><p>Operational validation evidence</p></div></div>{detail.validation_results.length ? <div className="evidence-rows">{detail.validation_results.map((item) => <EvidenceRow key={item.validation_id} label={item.validator_id ?? 'Unassigned validator'} value={titleCase(item.validation_status)} detail={item.failure_reason ?? formatDateTime(item.validation_completed_at)} tone={item.validation_status === 'PASSED' ? 'success' : 'warning'} />)}</div> : <EmptyState title="No validation records" description="No return-to-service validation record is linked." />}</div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Evidence issues</h2><p>근거를 사용하기 전에 확인할 사항</p></div></div>{detail.impact_trust_flags.length ? <div className="issue-list">{detail.impact_trust_flags.map((flag, index) => <article key={`${flag.issue_type}-${index}`}><AlertTriangle size={16} /><div><strong>{koreanValue(flag.issue_type)}</strong><OperationalText source={flag.message} /><small>{koreanValue(flag.severity)}</small></div></article>)}</div> : <EmptyState title="영향 근거 문제가 없습니다" description="이 사고에 연결된 영향 근거 점검 항목이 없습니다." />}</div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Validation records</h2><p>운영 복귀 검증 근거</p></div></div>{detail.validation_results.length ? <div className="evidence-rows">{detail.validation_results.map((item) => <EvidenceRow key={item.validation_id} label={item.validator_id ? koreanValue(item.validator_id) : '검증자 미배정'} value={koreanValue(item.validation_status)} detail={item.failure_reason ? <OperationalText source={item.failure_reason} /> : koreanDateTime(item.validation_completed_at)} tone={item.validation_status === 'PASSED' ? 'success' : 'warning'} />)}</div> : <EmptyState title="검증 기록이 없습니다" description="연결된 운영 복귀 검증 기록이 없습니다." />}</div>
       </section>
-      <Disclosure title="Technical semantic evidence" summary="SHACL issues, graph facts, and provenance for specialist review">
+      <Disclosure title="Technical semantic evidence" summary="검토용 SHACL 검증 문제, 그래프 기록, 출처">
         <div className="technical-grid">
           <TechnicalGroup title="Graph validation" rows={(semantic?.validation?.issues ?? []).map((issue) => ({ title: issue.message, detail: `${issue.focus_node} · ${issue.result_path}`, meta: issue.severity }))} empty="No SHACL contract issues" />
           <TechnicalGroup title="Provenance chain" rows={detail.provenance_trace.map((item) => ({ title: item.label, detail: item.detail, meta: item.resource_uri }))} empty="No provenance chain available" />
@@ -334,28 +331,28 @@ function EvidenceTab({ detail, semantic }: { detail: RequestDetail; semantic: Pa
 }
 
 function TechnicalGroup({ title, rows, empty }: { title: string; rows: { title: string; detail: string; meta: string }[]; empty: string }) {
-  return <section><h3>{title}</h3>{rows.length ? <div className="technical-list">{rows.map((row, index) => <div key={`${row.title}-${index}`}><strong>{row.title}</strong><span>{row.detail}</span><code>{row.meta}</code></div>)}</div> : <p className="technical-empty">{empty}</p>}</section>
+  return <section><h3>{title}</h3>{rows.length ? <div className="technical-list">{rows.map((row, index) => <div key={`${row.title}-${index}`}><strong>{koreanContent(row.title) ?? koreanValue(row.title)}</strong><OperationalText source={row.detail} /><code>{row.meta}</code></div>)}</div> : <p className="technical-empty">{empty}</p>}</section>
 }
 
 function DependenciesTab({ detail, semantic, dependencies }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null; dependencies: InfrastructureDependency[] }) {
   const activePathIncidents = dependencies.reduce((sum, item) => sum + item.dependent_active_incident_count + item.dependency_active_incident_count, 0)
   return (
     <div className="workspace-stack">
-      <section className="dependency-question"><div><span className="eyebrow">Dependency question</span><h2>Which power, cooling, and infrastructure paths amplify this blocker?</h2><p>Topology is shown only where it changes recovery priority or blast-radius understanding.</p></div><Network size={26} /></section>
+      <section className="dependency-question"><div><span className="eyebrow">Dependency question</span><h2>어떤 전원·냉각·인프라 경로가 복구 차단의 영향을 넓히고 있나요?</h2><p>복구 우선순위와 영향 범위를 판단하는 데 관련된 경로를 표시합니다.</p></div><Network size={26} /></section>
       <section className="case-metrics four">
-        <Metric label="Direct paths" value={dependencies.length} detail="Configured asset relationships" icon={<Network size={17} />} />
-        <Metric label="Path incidents" value={activePathIncidents} detail="Active incidents on related paths" tone={activePathIncidents ? 'warning' : 'success'} icon={<AlertTriangle size={17} />} />
-        <Metric label="Inferred downstream" value={semantic?.blastRadius ? semantic.blastRadius.inferred_downstream_assets.length : 'Unknown'} detail="Reasoning graph traversal" tone={semantic?.blastRadius ? 'warning' : 'neutral'} icon={<GitBranch size={17} />} />
+        <Metric label="Direct paths" value={dependencies.length} detail="등록된 자산 간 관계" icon={<Network size={17} />} />
+        <Metric label="Path incidents" value={activePathIncidents} detail="연관 경로에서 진행 중인 사고" tone={activePathIncidents ? 'warning' : 'success'} icon={<AlertTriangle size={17} />} />
+        <Metric label="Inferred downstream" value={semantic?.blastRadius ? semantic.blastRadius.inferred_downstream_assets.length : '미확인'} detail="그래프에서 추론한 하위 영향" tone={semantic?.blastRadius ? 'warning' : 'neutral'} icon={<GitBranch size={17} />} />
         <Metric label="Capacity exposed" value={knownMetric(detail.request.estimated_capacity_risk_kw, ' kW')} detail={`${knownMetric(detail.request.affected_gpu_count)} GPUs`} tone={detail.request.estimated_capacity_risk_kw == null ? 'neutral' : 'warning'} icon={<Zap size={17} />} />
       </section>
-      <section className="workspace-section"><div className="section-heading"><div><h2>Infrastructure dependency paths</h2><p>Direct relationships involving {detail.request.asset_name}.</p></div></div>{dependencies.length ? <div className="dependency-list">{dependencies.map((item, index) => <article key={`${item.dependency_id}-${index}`}><div className="dependency-type"><Boxes size={16} /><span>{titleCase(item.dependency_role)}</span></div><div className="dependency-flow"><div><small>Dependent</small><strong>{item.dependent_asset_name}</strong><span>{titleCase(item.dependent_status)}</span></div><ArrowRight size={18} /><div><small>Dependency</small><strong>{item.dependency_asset_name}</strong><span>{titleCase(item.dependency_status)}</span></div></div><StatusBadge label={titleCase(item.impact_scope)} tone={item.dependency_active_incident_count || item.dependent_active_incident_count ? 'warning' : 'neutral'} /></article>)}</div> : <EmptyState title="No direct dependency paths" description="No configured power, cooling, or telemetry path matches this asset." />}</section>
-      <Disclosure title="Reasoning and blast-radius evidence" summary={semantic?.blastRadius ? `${semantic.blastRadius.affected_incident_count} affected incidents` : 'Affected incident count unknown'}><div className="technical-grid"><TechnicalGroup title="Dependency findings" rows={(semantic?.dependencyImpact?.reasoning_findings ?? []).map((item) => ({ title: item.summary, detail: item.source_record_uri ?? 'No source record', meta: item.finding_uri }))} empty="No dependency reasoning findings" /><TechnicalGroup title="Blast-radius findings" rows={(semantic?.blastRadius?.reasoning_findings ?? []).map((item) => ({ title: item.summary, detail: item.source_record_uri ?? 'No source record', meta: item.finding_uri }))} empty="No blast-radius reasoning findings" /></div></Disclosure>
+      <section className="workspace-section"><div className="section-heading"><div><h2>Infrastructure dependency paths</h2><p>직접 연결된 자산 경로 · {koreanAsset(detail.request.asset_id)}.</p></div></div>{dependencies.length ? <div className="dependency-list">{dependencies.map((item, index) => <article key={`${item.dependency_id}-${index}`}><div className="dependency-type"><Boxes size={16} /><span>{koreanValue(item.dependency_role)}</span></div><div className="dependency-flow"><div><small>Dependent</small><strong>{koreanAsset(item.dependent_asset_id)}</strong><span>{koreanValue(item.dependent_status)}</span></div><ArrowRight size={18} /><div><small>Dependency</small><strong>{koreanAsset(item.dependency_asset_id)}</strong><span>{koreanValue(item.dependency_status)}</span></div></div><StatusBadge label={koreanValue(item.impact_scope)} tone={item.dependency_active_incident_count || item.dependent_active_incident_count ? 'warning' : 'neutral'} /></article>)}</div> : <EmptyState title="직접 의존 경로가 없습니다" description="이 자산과 연결된 전원·냉각·원격 측정 경로가 없습니다." />}</section>
+      <Disclosure title="Reasoning and blast-radius evidence" summary={semantic?.blastRadius ? `영향받는 사고 ${semantic.blastRadius.affected_incident_count}건` : '영향받는 사고 수 미확인'}><div className="technical-grid"><TechnicalGroup title="Dependency findings" rows={(semantic?.dependencyImpact?.reasoning_findings ?? []).map((item) => ({ title: item.summary, detail: item.source_record_uri ?? '원천 기록 미확인', meta: item.finding_uri }))} empty="No dependency reasoning findings" /><TechnicalGroup title="Blast-radius findings" rows={(semantic?.blastRadius?.reasoning_findings ?? []).map((item) => ({ title: item.summary, detail: item.source_record_uri ?? '원천 기록 미확인', meta: item.finding_uri }))} empty="No blast-radius reasoning findings" /></div></Disclosure>
     </div>
   )
 }
 
-function EvidenceRow({ label, value, detail, tone = 'neutral' }: { label: string; value: string; detail: string; tone?: Tone }) {
-  return <div className={`evidence-row ${tone}`}><div><span>{label}</span><strong>{value}</strong></div><small>{detail}</small></div>
+function EvidenceRow({ label, value, detail, tone = 'neutral' }: { label: string; value: string; detail: ReactNode; tone?: Tone }) {
+  return <div className={`evidence-row ${tone}`}><div><span>{label}</span><strong>{value}</strong></div>{typeof detail === 'string' ? <small>{detail}</small> : detail}</div>
 }
 
 function statusTone(status: string): Tone {

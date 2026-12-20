@@ -7,9 +7,9 @@
 | `recovery-replay-preview.jpg` | `/recovery-replay` · 3단계. 작업지시 서명 완료 후에도 복구가 차단되며, 오른쪽에 한국어 서명 기록을 표시합니다. | 1440 × 960 |
 | `recovery-replay-approved.jpg` | `/recovery-replay` · 5단계. 최종 복구 승인 판단과 한국어 근거를 표시합니다. | 1440 × 960 |
 | `recovery-chat-preview.jpg` | `/` · `INC-001` 지연 질문에 답하고, 오른쪽에 적용 런북의 기준 시간을 표시합니다. | 1440 × 960 |
-| `dashboard-preview.jpg` | `/recovery-queue` · 대기 목록에서 `INC-001`을 선택한 상태입니다. | 1440 × 960 |
-| `follow-up-detail-preview.jpg` | `/recovery-cases/INC-001?tab=evidence` · 검증 실패와 연결된 근거를 표시합니다. | 1440 × 960 |
-| `dashboard-mobile-preview.jpg` | `/recovery-queue?q=INC-001` · 모바일에서 `INC-001`을 검색한 상태입니다. | 390 × 844 |
+| `dashboard-preview.jpg` | `/recovery-queue` · `INC-001`을 선택해 한국어 상태, 서명 대기, 권장 조치와 근거를 표시합니다. | 1440 × 960 |
+| `follow-up-detail-preview.jpg` | `/recovery-cases/INC-001?tab=evidence` · 한국어 복구 판단과 `VAL-001`의 검증 실패 근거를 표시합니다. | 1440 × 960 |
+| `dashboard-mobile-preview.jpg` | `/recovery-queue?q=INC-001` · 모바일에서 `INC-001`을 검색한 결과를 한국어로 표시합니다. | 390 × 844 |
 
 ## 재현 방법
 

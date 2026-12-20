@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { koreanContent, koreanValue } from './recoveryContent'
+import { koreanContent, koreanValue } from '../../utils/recoveryContent'
 import { simulationHeadline, type SimulationEvidence, type SimulationReview } from './simulationReview'
 
 const labels = { validation: 'Revalidation', signoff: 'Work-order signoff', operations: 'Operational check' }

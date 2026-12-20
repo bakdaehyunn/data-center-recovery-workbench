@@ -42,6 +42,13 @@ class RecoveryObservabilityTest {
                 fun get(path: String) = client.send(HttpRequest.newBuilder(URI.create(base + path)).build(), HttpResponse.BodyHandlers.ofString())
                 assertEquals(200, get("/health/live").statusCode())
                 assertEquals(503, get("/health/ready").statusCode())
+                val simulationProbe = client.send(
+                    HttpRequest.newBuilder(URI.create("$base/semantic/ups-simulation"))
+                        .header("Origin", "http://127.0.0.1:5175").build(),
+                    HttpResponse.BodyHandlers.ofString(),
+                )
+                assertEquals(404, simulationProbe.statusCode())
+                assertEquals("*", simulationProbe.headers().firstValue("Access-Control-Allow-Origin").orElseThrow())
                 val query = HttpRequest.newBuilder(URI.create("$base/semantic/query/semanticIncidentEvidence"))
                     .header("X-Interaction-Id", "chat-turn-1")
                     .header("Content-Type", "application/json")

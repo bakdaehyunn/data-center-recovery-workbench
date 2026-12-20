@@ -12,13 +12,13 @@ import { openRecoveryCase, type RecoveryCaseScope } from './recoveryCaseReposito
 
 function resourceLabel(kind: RecoveryCaseResource['kind']): string {
   return ({
-    timeline: 'workflow timeline',
-    evidence: 'evidence and trust',
-    impact: 'impact reasoning',
-    actions: 'governed actions',
-    ai: 'AI governance',
-    playback: 'dynamic playback',
-    topology: 'dependency topology',
+    timeline: '작업 이력',
+    evidence: '근거와 신뢰도',
+    impact: '영향 추론',
+    actions: '승인된 조치',
+    ai: 'AI 검토',
+    playback: '사고 재생',
+    topology: '의존 경로',
   } as const)[kind]
 }
 
@@ -98,7 +98,7 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
           setDependencies(topology)
           setPartialError(
             failed.length
-              ? `${failed.map(resourceLabel).join(', ')} could not be refreshed. Core case data remains available.`
+              ? `일부 항목을 새로 불러오지 못했습니다. 기본 사고 정보는 표시됩니다. · ${failed.map(resourceLabel).join(', ')}`
               : null,
           )
         }

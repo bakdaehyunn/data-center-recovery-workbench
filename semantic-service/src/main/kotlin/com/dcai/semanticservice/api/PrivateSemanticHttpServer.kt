@@ -63,9 +63,7 @@ class PrivateSemanticQueryEndpointServer(
                 }
             }, 5, 5, TimeUnit.SECONDS)
         }
-        if (upsSimulation != null || sharedUpsRevisions != null) {
-            server.createContext("/semantic/ups-simulation", ::handleSimulation)
-        }
+        server.createContext("/semantic/ups-simulation", ::handleSimulation)
         server.createContext("/health/live") { exchange -> handleHealth(exchange, "/health/live") { "live" } }
         server.createContext("/health/ready") { exchange -> handleHealth(exchange, "/health/ready", readiness) }
         server.createContext("/semantic/query") { exchange -> handle(exchange) }
@@ -102,7 +100,8 @@ class PrivateSemanticQueryEndpointServer(
                 return
             }
             val response = when {
-                path == "/semantic/ups-simulation" && exchange.requestMethod == "GET" -> {
+                path == "/semantic/ups-simulation" && exchange.requestMethod == "GET" &&
+                    (simulation != null || sharedUpsRevisions != null) -> {
                     if (sharedUpsRevisions != null) withSharedRevision(exchange) { current ->
                         PrivateSemanticQueryResponse(200, current.payload.mapNotNull { (key, value) ->
                             value?.let { key to it }
