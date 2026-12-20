@@ -7,11 +7,11 @@
 ## UPS 장애 대응 흐름
 
 1. **장애와 영향 확인.** UPS A 출력 상실 경보가 들어오면 영향받은 랙과 남아 있는 전원 경로를 확인합니다. 이 사고에서는 랙 4개가 B측 전원으로 계속 가동됐고, 전원 이중화를 잃었습니다.
-2. **수리 후 랙 전원 재검증.** 수리 완료 기록을 확인한 뒤 시설 전기팀이 영향받은 랙의 A/B 전원 입력을 재검증합니다. 최초 검증이 실패한 시점에는 복구가 차단됩니다. **Recovery Chat**에서 “INC-001 지금은 복구해도 돼?”라고 물으면 남은 확인과 기록된 지연 시간이 함께 표시되고, `VAL-001`을 눌러 검증 실패 근거를 볼 수 있습니다.
+2. **수리 후 랙 전원 재검증.** 수리 완료 기록을 확인한 뒤 시설 전기팀이 영향받은 랙의 A/B 전원 입력을 재검증합니다. 최초 검증이 실패한 시점에는 복구가 차단됩니다. **Recovery Chat**에서 “INC-001 지금은 복구해도 돼?”라고 물으면 남은 확인과 기록된 지연 시간이 함께 표시되고, “왜 1시간 지연됐어?”라고 이어서 물으면 런북 기준과 지연 사유가 나오고, `VAL-001`에서 검증 실패 근거를 볼 수 있습니다.
 3. **서명과 운영 조건 확인.** 재검증이 통과하면 Site Reliability가 해당 결과를 확인하고 작업지시에 서명합니다. 운영팀은 UPS 경보가 해소됐는지와 관찰 기간 동안 랙 전원이 안정적이었는지를 각각 확인합니다.
 4. **복구 승인과 교대 인계.** 필요한 조건이 모두 충족되면 최종 승인 기록을 확인합니다. 교대 시점에 남은 조건이 있으면 답변의 **Open handoff**에서 다음 확인, 담당 역할과 근거를 열고 **Copy handoff**로 교대 일지에 옮깁니다.
 
-[![Recovery Chat의 복구 차단 판단과 지연 시간, 오른쪽 VAL-001 검증 근거](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
+[![Recovery Chat의 복구 차단과 지연 1시간, 후속 질문 답변과 VAL-001 검증 근거](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
 
 [교대 인수인계 화면](docs/assets/follow-up-detail-preview.jpg) · [복구 대기 목록](docs/assets/dashboard-preview.jpg) · [최종 승인 재생](docs/assets/recovery-replay-approved.jpg) · [캡처 재현 조건](docs/assets/README.md)
 
