@@ -36,6 +36,8 @@ React는 질문이나 별도의 근거 열기 동작의 `X-Interaction-Id`를 �
 
 시뮬레이션 실행의 쿼리 응답은 `X-Simulation-Revision` 헤더를 노출한다. 공유 조회 API에서는 `GET /semantic/ups-simulation`과 승인된 SPARQL 조회 양쪽에 이 헤더를 보낼 수 있다. 지정한 리비전이 없거나 만료됐으면 `409`와 `simulation_revision_unavailable`을 반환한다. 활성 리비전을 읽을 수 없거나 Fuseki에 접속할 수 없으면 `503`을 반환한다. 공유 모드는 처리 Pod를 확인할 수 있는 `X-API-Instance`도 노출한다. 사고 화면은 판단과 근거가 같은 리비전인지 확인한다. 시뮬레이터가 꺼져 있으면 일반 사고 조회와 기존 재생을 사용한다.
 
+Redis를 켠 공유 조회 API는 완료된 질의에 `X-Query-Cache`를 노출한다. `hit`는 캐시 결과, `miss`는 캐시에 결과가 없어 Fuseki에서 조회한 경우, `fallback`은 Redis 오류 또는 재접속 대기 중 Fuseki를 사용한 경우, `bypass`는 캐시 대상 밖의 질의다. 요청 ID는 호출마다 발급한다. 활성 판단 조회와 준비 검사는 Redis와 독립적으로 Fuseki를 확인한다.
+
 ## Feature-owned query IDs
 
 The runtime owner in `QueryContractRegistry.kt` is the authority. The frontend

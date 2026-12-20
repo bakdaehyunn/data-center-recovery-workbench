@@ -14,6 +14,7 @@ import com.dcai.semanticservice.query.ApprovedQueryCatalog
 import com.dcai.semanticservice.query.JenaFusekiReadOnlyQueryExecutor
 import com.dcai.semanticservice.query.QueryContractRegistry
 import com.dcai.semanticservice.query.QueryResultShaper
+import com.dcai.semanticservice.query.RedisQueryCache
 import java.nio.file.Path
 import com.dcai.semanticservice.simulation.UpsIngestionSimulation
 import com.dcai.semanticservice.simulation.SharedUpsRevisions
@@ -27,15 +28,19 @@ object PrivateSemanticEndpointComposition {
         log: (String) -> Unit = ::println,
         upsSimulation: UpsIngestionSimulation? = null,
         sharedUpsRevisions: SharedUpsRevisions? = null,
+        cacheEnvironment: Map<String, String> = emptyMap(),
     ): PrivateSemanticQueryEndpointServer {
         val manifest = ApprovedQueryCatalog(repoRoot).load()
         val registry = QueryContractRegistry.fromManifest(manifest, requireCompleteManifest = true)
+        val cache = if (sharedUpsRevisions != null && upsSimulation == null)
+            RedisQueryCache.fromEnvironment(manifest, cacheEnvironment) else null
         val endpoint = PrivateSemanticQueryEndpoint(
             queryExecutor = JenaFusekiReadOnlyQueryExecutor(
                 registry = registry,
                 config = fusekiConfig,
             ),
             queryResultShaper = QueryResultShaper(registry),
+            queryCache = cache,
         )
         val actionEndpoint = PrivateOntologyActionEndpoint(
             actionSubmitter = OntologyActionAuditService(
@@ -64,6 +69,6 @@ object PrivateSemanticEndpointComposition {
         val legacyWrites = upsSimulation == null && sharedUpsRevisions == null
         val readiness = sharedUpsRevisions?.let { it::ready } ?: FusekiReadiness(fusekiConfig)::status
         return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint.takeIf { legacyWrites },
-            aiGovernanceEndpoint.takeIf { legacyWrites }, config, readiness, log, upsSimulation, sharedUpsRevisions)
+            aiGovernanceEndpoint.takeIf { legacyWrites }, config, readiness, log, upsSimulation, sharedUpsRevisions, cache)
     }
 }

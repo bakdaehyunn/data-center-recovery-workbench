@@ -27,6 +27,7 @@ class PrivateSemanticQueryEndpointServer(
     private val log: (String) -> Unit = ::println,
     private val upsSimulation: UpsIngestionSimulation? = null,
     private val sharedUpsRevisions: SharedUpsRevisions? = null,
+    private val queryCache: AutoCloseable? = null,
 ) : AutoCloseable {
     private val server: HttpServer = HttpServer.create(InetSocketAddress(config.host, config.port), 0)
 
@@ -86,6 +87,7 @@ class PrivateSemanticQueryEndpointServer(
         maintenanceWorker?.shutdownNow()
         server.stop(if (sharedUpsRevisions == null) 0 else 10)
         workers.shutdownNow()
+        queryCache?.close()
         graphAccess.write { upsSimulation?.close() }
     }
 
@@ -130,7 +132,7 @@ class PrivateSemanticQueryEndpointServer(
         exchange.responseHeaders.set("Access-Control-Allow-Origin", config.corsAllowOrigin)
         exchange.responseHeaders.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         exchange.responseHeaders.set("Access-Control-Allow-Headers", "Content-Type, X-Interaction-Id, X-Simulation-Revision")
-        exchange.responseHeaders.set("Access-Control-Expose-Headers", "X-Request-Id, X-Simulation-Revision, X-API-Instance")
+        exchange.responseHeaders.set("Access-Control-Expose-Headers", "X-Request-Id, X-Simulation-Revision, X-API-Instance, X-Query-Cache")
     }
 
     private fun withSharedRevision(
@@ -229,7 +231,7 @@ class PrivateSemanticQueryEndpointServer(
                     },
                 )
                 if (sharedUpsRevisions != null) withSharedRevision(exchange) { revision ->
-                    endpoint.handle(request.copy(namedGraphs = revision.graphs))
+                    endpoint.handle(request.copy(namedGraphs = revision.graphs, revision = revision.id))
                 } else graphAccess.read {
                     upsSimulation?.revision?.let { exchange.responseHeaders.set("X-Simulation-Revision", it) }
                     if (upsSimulation?.available == false) simulationUnavailable() else endpoint.handle(request)
@@ -255,6 +257,7 @@ class PrivateSemanticQueryEndpointServer(
                 "queryId" to response?.queryId, "status" to response?.statusCode,
                 "durationMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 "dependencyCalls" to dependencyCalls,
+                "cacheStatus" to response?.cacheStatus,
                 "instance" to instance, "revision" to exchange.responseHeaders.getFirst("X-Simulation-Revision"),
                 "errorKind" to if (disconnected) "client_disconnected" else response?.errorKind,
             )))
@@ -336,6 +339,7 @@ class PrivateSemanticQueryEndpointServer(
     }
 
     private fun writeResponse(exchange: HttpExchange, response: PrivateSemanticQueryResponse) {
+        response.cacheStatus?.let { exchange.responseHeaders.set("X-Query-Cache", it) }
         val bytes = response.jsonBody().toByteArray(StandardCharsets.UTF_8)
         exchange.responseHeaders.set("Content-Type", response.contentType)
         exchange.sendResponseHeaders(response.statusCode, bytes.size.toLong())

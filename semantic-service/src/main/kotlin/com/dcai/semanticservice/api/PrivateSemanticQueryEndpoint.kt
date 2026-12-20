@@ -15,7 +15,9 @@ import com.dcai.semanticservice.query.JenaFusekiReadOnlyQueryExecutor
 import com.dcai.semanticservice.query.QueryPageRequest
 import com.dcai.semanticservice.query.QueryContractRegistry
 import com.dcai.semanticservice.query.QueryResultShaper
+import com.dcai.semanticservice.query.QueryResultEnvelope
 import com.dcai.semanticservice.query.ReadOnlyQueryExecutor
+import com.dcai.semanticservice.query.RedisQueryCache
 import com.dcai.semanticservice.query.FusekiCall
 import com.dcai.semanticservice.query.FusekiFailureKind
 import com.dcai.semanticservice.query.FusekiQueryFailure
@@ -37,6 +39,7 @@ class PrivateSemanticQueryEndpoint(
     private val queryResultShaper: QueryResultShaper,
     private val responseSerializer: SemanticResponseSerializer = SemanticResponseSerializer(),
     private val allowedQueryIds: Set<String> = queryResultShaper.approvedPrivateQueryIds,
+    private val queryCache: RedisQueryCache? = null,
 ) {
     fun handle(request: PrivateSemanticQueryRequest): PrivateSemanticQueryResponse {
         if (request.method != "POST") {
@@ -77,13 +80,21 @@ class PrivateSemanticQueryEndpoint(
             val parameters = request.parameters()
             val pageRequest = parameters.pageRequest()
             val queryParameters = parameters - PAGING_PARAMETER_NAMES
-            val report = queryExecutor.execute(queryId, queryParameters, pageRequest, request.namedGraphs) { request.observeDependency(queryId, it) }
-            val envelope = queryResultShaper.shape(report)
-            val payload = responseSerializer.serialize(envelope, report.page)
+            val lookup = {
+                queryExecutor.execute(queryId, queryParameters, pageRequest, request.namedGraphs) { request.observeDependency(queryId, it) }
+            }
+            var envelope: QueryResultEnvelope? = null
+            val cached = queryCache?.execute(request.revision, queryId, queryParameters, pageRequest) {
+                lookup().also { envelope = queryResultShaper.shape(it) }
+            }
+            val report = cached?.report ?: lookup()
+            val shaped = envelope ?: queryResultShaper.shape(report)
+            val payload = responseSerializer.serialize(shaped, report.page)
             PrivateSemanticQueryResponse(
                 statusCode = 200,
                 payload = payload,
                 queryId = queryId,
+                cacheStatus = cached?.status,
             )
         } catch (error: IllegalArgumentException) {
             val code = if (error.message.orEmpty().contains("Missing required binding")) {
@@ -183,6 +194,7 @@ data class PrivateSemanticQueryRequest(
     val body: String = "",
     val observeDependency: (String, FusekiCall) -> Unit = { _, _ -> },
     val namedGraphs: List<String> = emptyList(),
+    val revision: String? = null,
 )
 
 data class PrivateSemanticQueryResponse(
@@ -191,6 +203,7 @@ data class PrivateSemanticQueryResponse(
     val contentType: String = "application/json; charset=utf-8",
     val queryId: String? = null,
     val errorKind: String? = null,
+    val cacheStatus: String? = null,
 ) {
     fun jsonBody(): String = JsonPayloadWriter.write(payload)
 }

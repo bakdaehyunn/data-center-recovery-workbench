@@ -26,6 +26,7 @@ object PrivateSemanticEndpointLauncher {
                 fusekiConfig = simulation?.second ?: sharedReaderConfig ?: FusekiReadOnlyConfig.fromEnvironment(),
                 upsSimulation = simulation?.first,
                 sharedUpsRevisions = sharedReaderConfig?.let(::SharedUpsRevisions) ?: simulation?.first?.shared,
+                cacheEnvironment = environment,
                 config = PrivateSemanticQueryEndpointServerConfig(
                     host = options.privateEndpointHost,
                     port = options.privateEndpointPort,

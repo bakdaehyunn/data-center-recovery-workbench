@@ -190,13 +190,18 @@ class UpsIngestionSimulation private constructor(
             Files.createDirectories(state)
             val fixture = repoRoot.resolve("fixtures/source-extracts/local-controlled-source-v1.properties")
             val schedule = repoRoot.resolve("fixtures/ups-ingestion/deliveries.tsv")
+            val backgroundCases = (env["DCAI_UPS_SIMULATION_BACKGROUND_CASES"] ?: "0").toInt()
+            require(backgroundCases in 0..50 && (backgroundCases == 0 || role == "writer")) {
+                "Background cases are available only in shared UPS simulation (0–50)"
+            }
             val digest = MessageDigest.getInstance("SHA-256").apply {
                 update(Files.readAllBytes(fixture))
                 update(Files.readAllBytes(schedule))
                 update("ups-ingestion-v1".toByteArray())
+                if (backgroundCases > 0) update("background-v1:$backgroundCases".toByteArray())
             }
             val graph = UpsSimulationGraph(repoRoot, FileSourceExtractLoader().load(fixture),
-                FusekiNamedGraphWriter(FusekiGraphStoreConfig(fuseki.datasetUrl, credentials = fuseki.credentials)), fuseki)
+                FusekiNamedGraphWriter(FusekiGraphStoreConfig(fuseki.datasetUrl, credentials = fuseki.credentials)), fuseki, backgroundCases)
             val lock = FileChannel.open(state.resolve("writer.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
             try {
                 checkNotNull(lock.tryLock()) { "UPS simulation already owns this state directory" }

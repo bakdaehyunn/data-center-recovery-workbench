@@ -18,6 +18,7 @@ import com.dcai.semanticservice.replay.RecoveryEvent
 import com.dcai.semanticservice.replay.RecoveryReview
 import com.dcai.semanticservice.replay.ReviewStatus
 import com.dcai.semanticservice.ontology.Dcai
+import com.dcai.semanticservice.ontology.Prov
 import org.apache.jena.vocabulary.RDF
 import org.apache.jena.riot.ResultSetMgr
 import org.apache.jena.riot.resultset.ResultSetLang
@@ -32,6 +33,7 @@ internal class UpsSimulationGraph(
     private val base: SourceExtractBatch,
     private val store: NamedGraphStore,
     config: FusekiReadOnlyConfig,
+    private val backgroundCases: Int = 0,
 ) {
     private val graphWriter = ManagedGraphWriteCoordinator(store)
     private val mapper = SourceExtractRdfMapper()
@@ -61,10 +63,23 @@ internal class UpsSimulationGraph(
         val evidence = deliveries.filterNot { it.event is RecoveryEvent.Opened }.map { it.toSourceRecord() }
         val operationallyClear = events.filterIsInstance<RecoveryEvent.OperationsCheck>().lastOrNull()?.openConditions?.isEmpty() == true
         val workflowObserved = events.any { it is RecoveryEvent.Validation }
+        val background = (1..backgroundCases).map { "CACHE-%03d".format(java.util.Locale.ROOT, it) }
+        val backgroundAssets = base.assets.map { it.assetId }
         val batch = base.copy(
             batchId = release,
             importedAt = received,
-            evidence = evidence,
+            incidents = base.incidents + background.mapIndexed { index, id ->
+                base.incidents.single().copy(recordId = "SRC-INC-$id", payloadHash = "sha256:incident-$id",
+                    incidentId = "INC-$id", assetId = backgroundAssets[index % backgroundAssets.size])
+            },
+            evidence = evidence + background.map { id ->
+                EvidenceSourceRecord(
+                    recordId = "SRC-VAL-$id", payloadHash = "sha256:validation-$id",
+                    evidenceId = "VAL-$id", evidenceClass = EvidenceClass.VALIDATION,
+                    supportsId = "INC-$id", confidenceState = "trusted", timestamp = received,
+                    validationId = "VAL-$id", validationStatus = "failed",
+                )
+            },
             workflowEvents = base.workflowEvents.map { record ->
                 if (workflowObserved) record else record.copy(durationHours = null, delayHours = null)
             },
@@ -94,7 +109,9 @@ internal class UpsSimulationGraph(
             else -> "needs verification; required recovery evidence is pending"
         }
         listOf(reasoning.auditModel, reasoning.reasoningModel).distinct().forEach { model ->
-            model.listSubjectsWithProperty(RDF.type, Dcai.RestoreReadinessFinding).toList().forEach { finding ->
+            val upsIncident = model.createResource("urn:dcai:incident:INC-001")
+            model.listSubjectsWithProperty(RDF.type, Dcai.RestoreReadinessFinding).toList()
+                .filter { model.contains(it, Prov.wasDerivedFrom, upsIncident) }.forEach { finding ->
                 model.removeAll(finding, Dcai.hasFindingSummary, null)
                 model.add(finding, Dcai.hasFindingSummary, "Restore readiness for INC-001: $status.")
             }
