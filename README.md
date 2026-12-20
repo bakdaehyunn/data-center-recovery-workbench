@@ -6,14 +6,40 @@
 
 ## UPS 장애 대응 흐름
 
-1. **Recovery Chat**에서 “INC-001 지금은 복구해도 돼?”라고 묻습니다. 첫 A/B 전원 검증이 실패한 시점에는 복구 차단과 시설 전기팀의 재검증이 표시됩니다.
-2. 첫 답변에서 복구가 막힌 이유를 확인합니다. 지연 시간이 궁금하면 사고 번호를 생략하고 **“검증 단계에서 얼마나 지났어?”**라고 물어봅니다. 이 시점의 기록에는 **경과 2시간, 지연 1시간**이 표시됩니다.
-3. 캡처처럼 **“왜 1시간 지연됐어?”**라고 이어서 물으면 런북 기준과 실제 지연 사유를 각각 인용합니다. `VAL-001`을 누르면 오른쪽 패널에서 검증 기록과 원문을 볼 수 있습니다.
-4. 첫 답변의 **Open handoff**를 눌러 같은 판단 시점의 **Shift Handoff**를 엽니다. **Copy handoff**로 다음 확인, 담당 역할, 판단 시각과 근거 ID를 교대 일지에 복사합니다.
+1. **장애와 영향 확인.** UPS A 출력 상실 경보가 들어오면 영향받은 랙과 남아 있는 전원 경로를 확인합니다. 이 사고에서는 랙 4개가 B측 전원으로 계속 가동됐고, 전원 이중화를 잃었습니다.
+2. **수리 후 랙 전원 재검증.** 수리 완료 기록을 확인한 뒤 시설 전기팀이 영향받은 랙의 A/B 전원 입력을 재검증합니다. 최초 검증이 실패한 시점에는 복구가 차단됩니다. **Recovery Chat**에서 “INC-001 지금은 복구해도 돼?”라고 물으면 남은 확인과 기록된 지연 시간이 함께 표시되고, `VAL-001`을 눌러 검증 실패 근거를 볼 수 있습니다.
+3. **서명과 운영 조건 확인.** 재검증이 통과하면 Site Reliability가 해당 결과를 확인하고 작업지시에 서명합니다. 운영팀은 UPS 경보가 해소됐는지와 관찰 기간 동안 랙 전원이 안정적이었는지를 각각 확인합니다.
+4. **복구 승인과 교대 인계.** 필요한 조건이 모두 충족되면 최종 승인 기록을 확인합니다. 교대 시점에 남은 조건이 있으면 답변의 **Open handoff**에서 다음 확인, 담당 역할과 근거를 열고 **Copy handoff**로 교대 일지에 옮깁니다.
 
-[![Recovery Chat의 복구 판단, 지연 사유 후속 질문, 오른쪽 VAL-001 검증 근거](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
+[![Recovery Chat의 복구 차단 판단과 지연 시간, 오른쪽 VAL-001 검증 근거](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
 
 [교대 인수인계 화면](docs/assets/follow-up-detail-preview.jpg) · [복구 대기 목록](docs/assets/dashboard-preview.jpg) · [최종 승인 재생](docs/assets/recovery-replay-approved.jpg) · [캡처 재현 조건](docs/assets/README.md)
+
+## 검증과 문서
+
+- [시스템 설계](docs/01_architecture.md) · 수집·복구 판단·교대 인수인계 설계
+- [API 계약](docs/04_api.md) · HTTP 경로와 쿼리 경계
+- [검증과 운영 진단](docs/06_verification_plan.md) · 장애 재현과 측정 결과
+- [구현 근거](docs/capability_truth_ledger.md) · 기능별 코드와 검증 자료
+
+### 개발 검증 명령
+
+```bash
+cd frontend
+npm test
+npm run lint
+npm run build
+```
+
+백엔드 테스트는 저장소 루트에서 실행합니다.
+
+```bash
+docker run --rm \
+  -v "$PWD":/workspace \
+  -w /workspace/semantic-service \
+  gradle:8.10.2-jdk17 \
+  gradle --no-daemon test
+```
 
 ## 로컬에서 실행하기
 
@@ -41,49 +67,14 @@ curl -fsS -X POST -H 'X-UPS-Simulation-Control: advance' \
 
 이후 명령을 한 번씩 더 실행하고 사고 상세를 새로고침하면 재검증 통과부터 최종 승인까지 판단 변화를 확인할 수 있습니다. Compose 프로젝트별 볼륨에 진행 위치가 저장됩니다. 첫 장면부터 보려면 새 프로젝트 이름을 사용합니다. 다른 실행과 포트가 겹치면 `UPS_API_PORT`와 프런트엔드 API 주소를 함께 변경합니다. **Case Study → Recovery Replay**는 다섯 시점의 판단을 독립적으로 재생합니다. **Diagnostics**에는 그래프와 로컬 검토 화면이 있습니다.
 
-## 기술 선택과 검증
+### 시나리오 설정
 
-Kotlin이 합성 운영 기록을 검증해 RDF로 변환하고, Fuseki/TDB2에 저장합니다. React 화면은 비공개 Kotlin API를 통해 사고와 런북을 조회합니다. 메뉴와 항목명은 영어로, 상태와 설명은 한국어로 표시하며 **Original text**로 출처 원문을 열 수 있습니다. [시스템 설계](docs/01_architecture.md)
+기본 실행에서는 UPS A 출력 상실 사고의 기록을 수동으로 한 단계씩 반영합니다. 새 Compose 프로젝트를 시작할 때 아래 설정으로 진행 방식을 바꿀 수 있습니다.
 
-- **Kubernetes**로 교대 관제 중 조회 API가 갑자기 종료되는 상황을 시험했습니다. Pod를 강제 종료했을 때 API 1개 구성은 60회 중 2회 실패했고, API 2개 구성은 60회 모두 성공했습니다. 두 API는 질문과 근거를 같은 리비전에서 읽습니다. [Pod 교체 측정](docs/06_verification_plan.md#pod-교체-측정-결과)
-- **Fuseki 백업·복원**은 원본 볼륨을 잃은 상황을 재현했습니다. `INC-001`의 서명 직후 백업을 새 PVC에 복원한 재시험에서 두 API의 조회는 15.59초에 재개됐고, 누락된 두 이벤트를 재처리해 32.19초에 승인을 다시 확인했습니다. [새 PVC 복원 시험](docs/06_verification_plan.md#복원과-재처리-결과)
-- **Redis**는 같은 사고의 상세·근거 조회가 두 API에 몰릴 때 쓰는 선택형 공유 캐시입니다. 합성 사고 13건을 섞은 시험에서 240건 중 206건이 캐시에 적중했습니다(85.8%). Redis 중단 중에는 Fuseki로 조회했고, 새 리비전에서는 새 재검증 근거를 확인했습니다. [앱 Redis 시험](docs/06_verification_plan.md#앱-redis-시험-결과)
+| 설정 | 확인할 수 있는 상황 |
+| --- | --- |
+| 기본값 | 검증 실패에서 시작해 재검증, 서명, 전원 안정성 확인, 최종 승인까지 단계별로 확인 |
+| `UPS_SCENARIO=validation-outage` | 검증 원천이 끊겼을 때 복구 판단을 유보하고, 연결이 돌아온 뒤 기록을 다시 확인 |
+| `UPS_MODE=automatic` | 수동 진행 명령 없이 기록이 차례로 반영되는 과정 확인 |
 
-측정은 단일 노드 kind에서 합성 데이터로 진행했습니다. 복구 판단과 근거의 기준 데이터는 Fuseki에 저장합니다.
-
-### 추가 검증 환경
-
-- **검증 원천 중단.** 새 Compose 프로젝트에서 `UPS_SCENARIO=validation-outage`로 시작합니다. `UPS_MODE=automatic`으로 자동 진행을 선택할 수 있습니다. [시뮬레이션 설계](docs/01_architecture.md#4-ups-사고의-시간차-수집)
-- **외부 UPS 경보 수신.** 별도 테스트 송신기가 HTTP로 경보 활성·해소를 전달합니다. 경보 해소 후에도 전원 안정성이 확인될 때까지 복구 차단이 유지됩니다. [kind에서 재현하기](docs/06_verification_plan.md#외부-ups-경보-수신)
-- **혼합 사고와 런북 시험.** 별도 Fuseki 데이터셋에 냉각·검증 누락·증거 충돌 합성 사례를 적재하고 검증합니다. [혼합 데이터 실행](docs/10_operational_case_study.md#별도-합성-데이터-실행)
-
-## 사고 조회 장애 진단
-
-Kotlin API 응답은 `/health/live`, Fuseki 조회 준비 상태는 `/health/ready`에서 확인합니다. 채팅의 **Request ID**로 API 완료 로그와 Fuseki 호출 로그를 찾을 수 있습니다. 상태 확인 명령, 장애 재현 결과와 부하 기준선은 [검증과 운영 진단](docs/06_verification_plan.md#장애-진단과-부하-측정)에 있습니다.
-
-## 검증
-
-```bash
-cd frontend
-npm test
-npm run lint
-npm run build
-```
-
-백엔드 테스트는 저장소 루트에서 실행합니다.
-
-```bash
-docker run --rm \
-  -v "$PWD":/workspace \
-  -w /workspace/semantic-service \
-  gradle:8.10.2-jdk17 \
-  gradle --no-daemon test
-```
-
-## 문서
-
-- [시스템 설계](docs/01_architecture.md) · 수집·복구 판단·교대 인수인계 설계
-- [API 계약](docs/04_api.md) · 실제 HTTP 경로와 쿼리 경계
-- [검증과 운영 진단](docs/06_verification_plan.md) · 테스트 방법, 장애 재현, 로컬 부하 기준선
-- [Kubernetes 시험](docs/06_verification_plan.md#공유-리비전과-kubernetes) · 두 조회 API의 리비전 일관성과 Pod 교체 측정
-- [구현 근거](docs/capability_truth_ledger.md) · 기능별 코드와 검증 자료
+별도 송신기로 UPS 경보를 보내는 시험과 냉각·검증 충돌을 포함한 혼합 데이터 실행은 각각의 재현 절차에서 확인할 수 있습니다. [외부 UPS 경보 수신](docs/06_verification_plan.md#외부-ups-경보-수신) · [혼합 데이터 실행](docs/10_operational_case_study.md#별도-합성-데이터-실행)

@@ -25,20 +25,29 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpe
   if (!detail || error || resourceFailure) return (
     <RecoveryRequestFailure message={topic === 'readiness' ? '현재 복구 가능 여부를 확인할 수 없습니다.' : `${incidentId}의 복구 기록을 조회할 수 없습니다.`} failure={failure ?? resourceFailure} interactionId={interactionId} retry={refresh} />
   )
+  const openCitation: OpenSource = (event, source) => onOpen(event, { ...source, revision: simulation?.sharedRevision ? simulation.revision : undefined })
+  const stage = detail.request.current_stage
+  const workflow = detail.timeline.findLast((event) => event.event_type === 'WORKFLOW_STAGE' && event.stage === stage)
+  const timing = workflow?.timing
+  const recordedDelay = !resourceFailures.timeline && workflow && timing && timing.delay_hours != null && timing.delay_hours > 0 ? (
+    <p>
+      {koreanValue(stage)} 단계 기록 · {timing.duration_hours != null ? `경과 ${koreanHours(timing.duration_hours)} · ` : ''}
+      <strong>지연 {koreanHours(timing.delay_hours)}</strong>{' '}
+      <button className="chat-citation" type="button" onClick={(event) => openCitation(event, { kind: 'workflow', incidentId, id: workflow.event_id })}>{workflow.event_id}</button>
+    </p>
+  ) : null
   if (simulation && (topic === 'readiness' || topic === 'recovery')) {
     return <>
       <SimulationDecision review={simulation} onEvidence={(record, event) => onOpen(event, { kind: 'simulation-evidence', record })} />
+      {recordedDelay}
       <Link className="button secondary" to={handoffPath(simulation)}>Open handoff</Link>
     </>
   }
-  const openCitation: OpenSource = (event, source) => onOpen(event, { ...source, revision: simulation?.sharedRevision ? simulation.revision : undefined })
   if (topic === 'readiness') {
     if (!semantic?.incidentEvidence?.found) return <RecoveryRequestFailure message="현재 복구 가능 여부를 확인할 수 없습니다." interactionId={interactionId} retry={refresh} />
-    return <RecoveryReadiness detail={detail} onOpen={onOpen} />
+    return <><RecoveryReadiness detail={detail} onOpen={onOpen} />{recordedDelay}</>
   }
 
-  const stage = detail.request.current_stage
-  const workflow = detail.timeline.findLast((event) => event.event_type === 'WORKFLOW_STAGE' && event.stage === stage)
   const evidenceAvailable = semantic?.incidentEvidence?.found === true
   const workflowLink = workflow ? <button className="chat-citation" type="button" onClick={(event) => openCitation(event, { kind: 'workflow', incidentId, id: workflow.event_id })}>{workflow.event_id} · {koreanValue(workflow.event_status)}</button> : null
 
