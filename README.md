@@ -31,9 +31,7 @@ npm install
 VITE_SEMANTIC_API_BASE_URL=http://127.0.0.1:18082 npm run dev -- --port 5176
 ```
 
-1. **Recovery Chat**에서 UPS 예시를 선택하거나 “INC-001 지금은 복구해도 돼?”를 입력합니다. 답변에서 기록 ID를 눌러 근거를 확인합니다.
-2. **Open handoff**를 누르면 같은 시점의 **Shift Handoff**가 열립니다. **Copy handoff**로 상태·다음 확인·담당 역할·근거 ID를 교대 일지에 복사할 수 있습니다. **Recovery Queue**에서 사고를 열면 그 시점의 최신 판단을 볼 수 있습니다.
-3. 아래 명령을 한 번씩 실행한 뒤 같은 질문을 다시 보내거나 사고 상세를 새로고침합니다. 검증 실패 → 재검증 통과 → Site Reliability 서명 → 경보 해소 및 안정성 확인 → 승인 기록을 확인할 수 있습니다.
+브라우저에서 [로컬 화면](http://127.0.0.1:5176)을 열고 [UPS 장애 대응 흐름](#ups-장애-대응-흐름)을 따라갑니다. 아래 명령을 한 번 실행할 때마다 다음 기록이 반영됩니다. 사고 상세를 새로고침하면 재검증 통과부터 최종 승인까지 판단이 어떻게 바뀌는지 확인할 수 있습니다.
 
 ```bash
 curl -fsS -X POST -H 'X-UPS-Simulation-Control: advance' \
