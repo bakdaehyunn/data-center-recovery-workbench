@@ -1,19 +1,38 @@
 # Data Center Recovery Workbench
 
-데이터센터 장애 대응 중 **정상 운영으로 복귀할 수 있는지**를 사고 기록과 런북으로 확인하고, 남은 작업과 판단 근거를 다음 근무조에 인계하는 시스템입니다.
+데이터센터 운영자가 **사고의 영향, 복구를 막고 있는 조건, 다음 확인과 담당 역할**을 한곳에서 확인하는 장애 대응 화면입니다. 경보, 검증 결과, 작업지시와 런북을 사고에 연결해 판단 근거를 추적하고, 미결 항목을 다음 근무조에 인계할 수 있습니다.
 
-대표 합성 시나리오로 **UPS A 출력 상실**을 재현했습니다. GPU Hall A의 랙 4개가 B측 전원으로 계속 가동되는 상황에서, 운영자가 **랙 전원 재검증, 작업지시 서명, 경보 해소, 전원 안정성 확인**을 거쳐 언제 정상 운영 복귀를 승인할 수 있는지 검증했습니다.
+## 대표 시나리오 · UPS A 출력 상실
 
-## UPS 장애 대응 흐름
+데이터센터에서 발생할 수 있는 장애 중 **UPS A 출력 상실**을 재현했습니다. GPU Hall A의 랙 4개가 B측 전원으로 계속 가동되면서 전원 이중화를 잃는 사례입니다. **서비스가 계속 돌아가는 중에도 복구 판단이 필요한 상황**이어서, 수리가 끝난 뒤 어떤 검증과 서명, 운영 확인이 있어야 정상 운영으로 복귀할 수 있는지 보여주는 데 적합합니다.
 
-1. **장애와 영향 확인.** UPS A 출력 상실 경보가 들어오면 영향받은 랙과 남아 있는 전원 경로를 확인합니다. 이 사고에서는 랙 4개가 B측 전원으로 계속 가동됐고, 전원 이중화를 잃었습니다.
-2. **수리 후 랙 전원 재검증.** 수리 완료 기록을 확인한 뒤 시설 전기팀이 영향받은 랙의 A/B 전원 입력을 재검증합니다. 최초 검증이 실패한 시점에는 복구가 차단됩니다. **Recovery Chat**에서 “INC-001 지금은 복구해도 돼?”라고 물으면 남은 확인과 기록된 지연 시간이 함께 표시되고, “왜 1시간 지연됐어?”라고 이어서 물으면 런북 기준과 지연 사유가 나오고, `VAL-001`에서 검증 실패 근거를 볼 수 있습니다.
-3. **서명과 운영 조건 확인.** 재검증이 통과하면 Site Reliability가 해당 결과를 확인하고 작업지시에 서명합니다. 운영팀은 UPS 경보가 해소됐는지와 관찰 기간 동안 랙 전원이 안정적이었는지를 각각 확인합니다.
-4. **복구 승인과 교대 인계.** 필요한 조건이 모두 충족되면 최종 승인 기록을 확인합니다. 교대 시점에 남은 조건이 있으면 답변의 **Open handoff**에서 다음 확인, 담당 역할과 근거를 열고 **Copy handoff**로 교대 일지에 옮깁니다.
+## Workbench에서 대응하는 흐름
 
-[![Recovery Chat의 복구 차단과 지연 1시간, 후속 질문 답변과 VAL-001 검증 근거](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
+### 1. Recovery Queue에서 사고와 영향을 확인
 
-[교대 인수인계 화면](docs/assets/follow-up-detail-preview.jpg) · [복구 대기 목록](docs/assets/dashboard-preview.jpg) · [최종 승인 재생](docs/assets/recovery-replay-approved.jpg) · [캡처 재현 조건](docs/assets/README.md)
+목록에서 `INC-001`을 선택하면 **검증 단계 · 복구 차단**, 영향받은 **GPU 128개**, 위험 추정 용량 **480 kW**가 보입니다. 오른쪽 **Next check**에는 시설 전기팀의 랙 A/B 전원 재검증이 표시됩니다.
+
+[![Recovery Queue에서 UPS 사고의 단계, 복구 차단 상태와 다음 확인을 보는 화면](docs/assets/dashboard-preview.jpg)](docs/assets/dashboard-preview.jpg)
+
+### 2. Recovery Chat에서 복구 판단과 근거를 확인
+
+“INC-001 지금은 복구해도 돼?”라고 물으면 최초 검증 실패로 복구가 차단됐다는 답변과 기록된 **지연 1시간**이 표시됩니다. “왜 1시간 지연됐어?”라고 이어서 물으면 런북 `RB-UPS-RECOVERY-001` v1.0.0 §2의 기준 1시간과 워크플로의 실제 경과 2시간을 볼 수 있습니다. `VAL-001`을 누르면 오른쪽에 랙의 A측 전원 입력이 없었다는 검증 기록이 열립니다. 작업지시 `WO-001`에는 수리 완료와 서명 대기가 기록돼 있습니다.
+
+[![Recovery Chat에서 복구 여부와 지연 이유를 묻고 VAL-001 검증 기록을 보는 화면](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
+
+### 3. Shift Handoff에서 다음 근무조에 인계
+
+첫 답변의 **Open handoff**를 누르면 같은 판단 시점의 인수인계가 열립니다. **Next check**에서 시설 전기팀의 재검증, Site Reliability의 서명, 운영팀의 경보·안정성 확인을 봅니다. 각 항목의 근거 ID와 **As of**의 판단 시각을 확인한 뒤 **Copy handoff**로 인계 요약을 복사할 수 있습니다.
+
+[![Shift Handoff에서 남은 확인, 담당 역할, 판단 시각과 검증 근거를 보는 화면](docs/assets/follow-up-detail-preview.jpg)](docs/assets/follow-up-detail-preview.jpg)
+
+### 4. Recovery Replay에서 승인까지의 판단 변화를 확인
+
+**Case Study → Recovery Replay**는 이 사고의 판단 변화를 보여주는 별도 합성 재생입니다. 캡처의 5단계에서는 재검증·서명·운영 조건이 모두 충족됐고, 오른쪽에 당시 승인 기록 `APPROVAL-001`과 승인에 사용된 근거 ID가 표시됩니다. 승인 원문은 **Original text**를 펼쳐 확인할 수 있습니다.
+
+[![Recovery Replay의 최종 승인 시점과 승인 근거 패널](docs/assets/recovery-replay-approved.jpg)](docs/assets/recovery-replay-approved.jpg)
+
+[서명 후에도 운영 확인이 남은 시점](docs/assets/recovery-replay-preview.jpg) · [모바일 대기 목록](docs/assets/dashboard-mobile-preview.jpg) · [캡처 재현 조건](docs/assets/README.md)
 
 ## 검증과 문서
 
@@ -58,7 +77,7 @@ npm install
 VITE_SEMANTIC_API_BASE_URL=http://127.0.0.1:18082 npm run dev -- --port 5176
 ```
 
-새 Compose 프로젝트에서는 **첫 질문 전에** 아래 명령을 한 번 실행해 최초 검증 실패와 작업지시를 반영합니다. 그런 다음 [로컬 화면](http://127.0.0.1:5176)에서 [UPS 장애 대응 흐름](#ups-장애-대응-흐름)을 따라갑니다.
+새 Compose 프로젝트에서는 **첫 질문 전에** 아래 명령을 한 번 실행해 최초 검증 실패와 작업지시를 반영합니다. 그런 다음 [로컬 화면](http://127.0.0.1:5176)에서 [Workbench에서 대응하는 흐름](#workbench에서-대응하는-흐름)을 따라갑니다.
 
 ```bash
 curl -fsS -X POST -H 'X-UPS-Simulation-Control: advance' \
