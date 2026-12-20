@@ -1,7 +1,7 @@
 import { ExternalLink, X } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { formatDateTime } from '../../utils/format'
+import { koreanDateTime } from '../../utils/recoveryContent'
 import type { SemanticRequestError } from '../../semanticQueryClient'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
@@ -106,7 +106,7 @@ function WorkflowRecord({ detail, id }: { detail: RequestDetail; id: string }) {
       <dl className="recovery-source-facts">
         <div><dt>Stage</dt><dd>{koreanValue(record.stage)}</dd></div>
         <div><dt>Status</dt><dd>{koreanValue(record.event_status)}</dd></div>
-        <div><dt>Entered</dt><dd>{formatDateTime(record.occurred_at)}</dd></div>
+        <div><dt>Entered</dt><dd>{koreanDateTime(record.occurred_at)}</dd></div>
         {record.timing?.duration_hours != null ? <div><dt>Recorded time in stage</dt><dd>{koreanHours(record.timing.duration_hours)}</dd></div> : null}
         <div><dt>Stage threshold</dt><dd>{record.timing?.threshold_hours == null ? '기록 없음' : koreanHours(record.timing.threshold_hours)}</dd></div>
         {record.timing?.delay_hours != null ? <div><dt>Recorded delay</dt><dd>{koreanHours(record.timing.delay_hours)}</dd></div> : null}
@@ -147,7 +147,7 @@ function IncidentRecord({ source, detail, guidance }: { source: Extract<Recovery
           <>
             <div><dt>Status</dt><dd>{koreanValue(validation.validation_status)}</dd></div>
             <div><dt>Validator</dt><dd>{validation.validator_id ?? role ?? '미배정'}</dd></div>
-            <div><dt>Completed</dt><dd>{validation.validation_completed_at ? formatDateTime(validation.validation_completed_at) : '미기록'}</dd></div>
+            <div><dt>Completed</dt><dd>{validation.validation_completed_at ? koreanDateTime(validation.validation_completed_at) : '미기록'}</dd></div>
             {validation.failure_reason ? <div><dt>Recorded reason</dt><dd><EvidenceText source={validation.failure_reason} /></dd></div> : null}
           </>
         ) : null}

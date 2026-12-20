@@ -47,7 +47,7 @@ function filteredRows(rows: FollowUpItem[], params: URLSearchParams) {
   const sort = (params.get('sort') ?? 'priority') as SortKey
 
   return rows
-    .filter((row) => !query || [row.request_number, row.request_title, row.asset_name, row.zone_name, row.recommended_action, koreanAsset(row.asset_id), koreanAsset(row.zone_id), koreanValue(row.current_stage), koreanContent(row.request_title) ?? '', koreanContent(row.recommended_action) ?? '']
+    .filter((row) => !query || [row.request_number, row.request_title, row.asset_name, row.zone_name, row.recommended_action, row.reason_summary, koreanContent(row.reason_summary) ?? '', koreanAsset(row.asset_id), koreanAsset(row.zone_id), koreanValue(row.current_stage), koreanContent(row.request_title) ?? '', koreanContent(row.recommended_action) ?? '']
       .some((value) => value.toLowerCase().includes(query)))
     .filter((row) => !zone || row.zone_id === zone)
     .filter((row) => !asset || row.asset_id === asset)
@@ -81,6 +81,19 @@ function sumKnown(values: (number | null)[]): number | null {
 function evidenceLabel(row: FollowUpItem) {
   return row.impact_confidence_status === 'TRUSTED' && row.impact_trust_issue_count === 0
     ? '기록된 검토 이슈 없음' : koreanEvidence(row.impact_confidence_status, row.impact_trust_issue_count)
+}
+
+function caseTitle(row: FollowUpItem) {
+  return row.request_title === 'Unknown incident title' ? null : koreanContent(row.request_title)
+}
+
+function blockerLabel(row: FollowUpItem) {
+  if (row.restore_readiness_status !== 'NOT_READY') return null
+  const prefix = `${row.incident_id} 복구 차단 사유 · `
+  const translated = koreanContent(row.reason_summary)
+  if (!translated?.startsWith(prefix)) return null
+  const signals = translated.slice(prefix.length).split(' / ')
+  return signals.find((signal) => /^(검증 상태|작업지시 상태) · /.test(signal) && !signal.endsWith('차단')) ?? signals[0]
 }
 
 function knownMetric(value: number | null, suffix = '', fractionDigits = 0): string {
@@ -254,7 +267,10 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
       <table className="recovery-table">
         <thead><tr><th data-column="priority">Priority</th><th data-column="case">Recovery case</th><th data-column="stage">Stage</th><th data-column="status">Recovery status</th><th data-column="exposure">Exposure</th><th data-column="dependency">Dependency</th><th data-column="evidence">Evidence</th><th data-column="open"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>
-          {rows.map((row) => (
+          {rows.map((row) => {
+            const title = caseTitle(row)
+            const blocker = blockerLabel(row)
+            return (
             <tr
               key={row.incident_id}
               className={selectedId === row.incident_id ? 'selected' : ''}
@@ -266,7 +282,14 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
               }}
             >
               <td data-label="Priority"><div className="priority-cell"><StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} /></div></td>
-              <td data-label="Recovery case"><div className="case-cell"><strong>{row.request_number}</strong>{koreanContent(row.request_title) ? <span>{koreanContent(row.request_title)}</span> : null}<span title={row.asset_id}>{koreanAsset(row.asset_id)}</span><small title={row.zone_id}>{koreanAsset(row.zone_id)}</small></div></td>
+              <td data-label="Recovery case">
+                <div className="case-cell">
+                  <strong>{row.request_number}</strong>
+                  {title ? <span>{title}</span> : null}
+                  <small title={`${row.asset_id} · ${row.zone_id}`}>{koreanAsset(row.asset_id)} · {koreanAsset(row.zone_id)}</small>
+                  {blocker ? <small className="case-blocker">{blocker}</small> : null}
+                </div>
+              </td>
               <td data-label="Stage"><div className="blocker-cell"><strong>{koreanValue(row.current_stage)}</strong><span><Clock3 size={13} /> {row.hours_in_current_stage == null ? '단계 경과 시간 미확인' : `이 단계에서 ${koreanDuration(row.hours_in_current_stage)} 경과`}</span></div></td>
               <td data-label="Recovery status"><StatusBadge label={koreanValue(row.restore_readiness_status)} tone={readinessTone(row.restore_readiness_status)} /></td>
               <td data-label="Exposure"><div className="exposure-cell"><span><Cpu size={14} /> {knownMetric(row.affected_gpu_count)} GPU</span><span><Zap size={14} /> {knownMetric(row.estimated_capacity_risk_kw, ' kW')}</span>{row.redundancy_state?.includes('LOST') ? <small className="critical-text">이중화 상실</small> : null}</div></td>
@@ -274,7 +297,8 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
               <td data-label="Evidence"><StatusBadge label={evidenceLabel(row)} tone={evidenceTone(row.impact_confidence_status, row.impact_trust_issue_count)} /></td>
               <td data-label="Open"><Link className="row-link" to={`/recovery-cases/${row.incident_id}`} onClick={(event) => event.stopPropagation()} aria-label={`Open recovery case ${row.request_number}`}><ArrowRight size={17} /></Link></td>
             </tr>
-          ))}
+            )
+          })}
         </tbody>
       </table>
     </div>
@@ -302,7 +326,7 @@ function SelectedCasePanel({ row, review, stale }: { row: FollowUpItem | null; r
         <div><span className="eyebrow">Selected case</span><h2>{row.request_number}</h2></div>
         <StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} />
       </div>
-      <h3 title={row.request_title}>{koreanContent(row.request_title) ?? row.request_number}</h3>
+      <h3>{caseTitle(row) ?? koreanAsset(row.asset_id)}</h3>
       {next ? <div className="primary-action-callout"><span>Next check</span><p>{next.label}</p>{next.owner ? <p>Owner · {koreanValue(next.owner)}</p> : null}</div>
         : !review && !stale && row.recommended_action !== 'No governed recommendation is available' ? <div className="primary-action-callout"><span>Recommended next action</span><OperationalText source={row.recommended_action} /></div> : null}
       <dl className="preview-facts">

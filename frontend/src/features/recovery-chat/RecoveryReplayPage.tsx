@@ -20,7 +20,7 @@ const operationsLabels: Record<string, string> = {
   'UPS A alarm clearance pending': 'UPS A 경보 해소 확인 대기',
   'Post-repair observation pending': '수리 후 A/B 전원 안정성 확인 대기',
 }
-const replayTime = new Intl.DateTimeFormat('en-GB', {
+const replayTime = new Intl.DateTimeFormat('ko-KR', {
   year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short',
 })
 
@@ -132,12 +132,12 @@ function ReplayCase({ incidentId }: { incidentId: string }) {
           </div>
           <ol className="replay-steps" aria-label="Replay stages">
             {replay.steps.map((item, position) => (
-              <li key={item.id}><button type="button" className="button secondary" aria-current={position === index ? 'step' : undefined} onClick={() => selectStep(position)}>{item.id}. {item.title}</button></li>
+              <li key={item.id}><button type="button" className="button secondary" aria-current={position === index ? 'step' : undefined} onClick={() => selectStep(position)}>{item.id}. {koreanContent(item.title) ?? '재생 단계'}</button></li>
             ))}
           </ol>
           <div className={`recovery-chat-layout${showEvidence && evidence ? ' replay-has-evidence' : ''}`}>
             <section className="workspace-section replay-answer" aria-label="Recovery answer" aria-live="polite">
-              <p className="runbook-question">{koreanContent(step.question) ?? step.question}</p>
+              <p className="runbook-question">{koreanContent(step.question) ?? '이 단계의 복구 상태를 확인합니다.'}</p>
               <p className="runbook-record">As of · <time dateTime={step.asOf}>{replayTime.format(new Date(step.asOf))}</time></p>
               <div className="replay-verdict">
                 <h2>{step.approvalId ? '최종 복구 승인 기록 확인' : reviewStates[step.status]}</h2>

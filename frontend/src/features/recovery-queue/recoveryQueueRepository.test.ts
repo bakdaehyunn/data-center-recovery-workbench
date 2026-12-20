@@ -14,6 +14,16 @@ const coreRecord: SemanticFollowUpQueueRecord = {
 }
 
 describe('recovery queue mapping', () => {
+  it('keeps recorded titles independent of blocker findings', () => {
+    const blockerSummary = 'Recovery blocker for INC-1: work order status awaiting-signoff.'
+    const [untitled] = buildFollowUps([coreRecord], [{ ...coreRecord, blockerSummary }])
+    const [titled] = buildFollowUps([{ ...coreRecord, requestTitle: 'UPS A failure' }], [{ ...coreRecord, blockerSummary }])
+
+    expect(untitled.request_title).toBe('Unknown incident title')
+    expect(untitled.reason_summary).toBe(blockerSummary)
+    expect(titled.request_title).toBe('UPS A failure')
+  })
+
   it('keeps absent operational metrics unknown instead of fabricating zeroes', () => {
     const [item] = buildFollowUps([coreRecord], [])
 

@@ -76,8 +76,13 @@ export function fetchRecoveryQueueSnapshot(): Promise<RecoveryQueueSnapshot> {
   return fetchFollowUpReadModel({}, true)
 }
 
-export async function fetchReviewAttentionSignals(): Promise<FollowUpItem[]> {
-  return (await fetchFollowUpReadModel({}, true)).followUps
+let pendingAttentionRead: Promise<FollowUpItem[]> | undefined
+
+export function fetchReviewAttentionSignals(): Promise<FollowUpItem[]> {
+  pendingAttentionRead ??= fetchFollowUpReadModel({}, false)
+    .then(({ followUps }) => followUps)
+    .finally(() => { pendingAttentionRead = undefined })
+  return pendingAttentionRead
 }
 
 export async function fetchFilterMetadata(): Promise<FilterMetadata> {
@@ -170,7 +175,7 @@ function mapFollowUp(record: SemanticFollowUpQueueRecord, detail?: SemanticFollo
     priority_rank: semantic.priorityRank ?? 0,
     incident_id: record.incidentId,
     request_number: record.incidentId,
-    request_title: semantic.requestTitle ?? detail?.blockerSummary ?? detail?.recommendedAction ?? 'Unknown incident title',
+    request_title: detail?.requestTitle ?? record.requestTitle ?? 'Unknown incident title',
     asset_id: record.assetId,
     asset_name: humanize(record.assetId),
     zone_id: record.zoneId,

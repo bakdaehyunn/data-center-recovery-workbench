@@ -57,7 +57,7 @@ export function EmptyState({ title, description, action }: {
   )
 }
 
-export function LoadingState({ label = 'Loading operations data' }: { label?: string }) {
+export function LoadingState({ label = '운영 데이터를 불러오는 중입니다' }: { label?: string }) {
   return <div className="loading-state"><LoaderCircle size={20} className="spin" /><span>{label}</span></div>
 }
 
@@ -65,7 +65,7 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
   return (
     <div className="error-state" role="alert">
       <AlertTriangle size={20} />
-      <div><strong>Operations data unavailable</strong><p>{message}</p></div>
+      <div><strong>운영 데이터를 불러올 수 없습니다</strong><p>{message}</p></div>
       {retry ? <button type="button" className="button secondary" onClick={retry}>Try again</button> : null}
     </div>
   )
@@ -93,10 +93,10 @@ export function Pagination({ page, pageCount, total, pageSize, onChange, label }
   const end = Math.min(page * pageSize, total)
   return (
     <nav className="pagination" aria-label={label}>
-      <span>Showing {start}–{end} of {total}</span>
+      <span>전체 {total}건 중 {start}–{end}건</span>
       <div>
         <button type="button" className="button secondary" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</button>
-        <strong>Page {page} of {pageCount}</strong>
+        <strong>{page} / {pageCount}</strong>
         <button type="button" className="button secondary" disabled={page >= pageCount} onClick={() => onChange(page + 1)}>Next</button>
       </div>
     </nav>
