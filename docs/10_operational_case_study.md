@@ -166,11 +166,16 @@ recommended-action facts, so no scenario claims that it does.
 
 ## 별도 합성 데이터 실행
 
-대표 UPS 데모와 별도로 생성 배치를 시험합니다. 로컬 Fuseki 기본 포트 3030과 의미 API 포트 18080을 사용합니다. 전용 UPS Compose의 데이터셋은 `/ups-ingest-simulation`, 아래 혼합 사례의 데이터셋은 `/infrastructure`입니다.
+이 환경에서는 여러 합성 사고를 같은 목록에서 조회합니다. 생성 배치와 함께 대표 UPS 사고 `INC-001`을 적재합니다. 로컬 Fuseki 기본 포트 3030과 의미 API 포트 18080을 사용합니다. 전용 UPS Compose의 데이터셋은 `/ups-ingest-simulation`, 아래 혼합 사례의 데이터셋은 `/infrastructure`입니다.
 
 ```bash
 docker compose up -d fuseki
 docker run --rm -v "$PWD":/workspace -w /workspace/semantic-service   -e DCAI_FUSEKI_DATASET_URL=http://host.docker.internal:3030/infrastructure   gradle:8.10.2-jdk17 gradle --no-daemon run   --args="--repo-root=/workspace --generate-source-scenarios --generated-source-profile=mvp --generated-source-seed=20260610 --promote-source --source-release-id=generated-mvp-seed-20260610 --refresh-reasoning --reasoning-input-release-id=generated-mvp-seed-20260610 --reasoning-run-id=generated-mvp-seed-20260610-reasoning"
+
+docker run --rm -v "$PWD":/workspace -w /workspace/semantic-service \
+  -e DCAI_FUSEKI_DATASET_URL=http://host.docker.internal:3030/infrastructure \
+  gradle:8.10.2-jdk17 gradle --no-daemon run \
+  --args="--repo-root=/workspace --promote-source --source-release-id=local-controlled-source-v1 --source-extract-file=fixtures/source-extracts/local-controlled-source-v1.properties --refresh-reasoning --reasoning-input-release-id=local-controlled-source-v1 --reasoning-run-id=local-controlled-reasoning-v1"
 
 docker run --rm --name dcai-semantic-demo -p 127.0.0.1:18080:18081   -v "$PWD":/workspace -w /workspace/semantic-service   -e DCAI_FUSEKI_DATASET_URL=http://host.docker.internal:3030/infrastructure   gradle:8.10.2-jdk17 gradle --no-daemon run   --args="--repo-root=/workspace --serve-private-query-endpoint"
 ```
@@ -181,4 +186,12 @@ docker run --rm --name dcai-semantic-demo -p 127.0.0.1:18080:18081   -v "$PWD":/
 docker run --rm --network container:dcai-semantic-demo   alpine/socat TCP-LISTEN:18081,fork,reuseaddr TCP:127.0.0.1:18080
 ```
 
-프런트엔드를 `VITE_SEMANTIC_API_BASE_URL=http://127.0.0.1:18080`으로 실행합니다. 생성 배치의 런북 연결 사례에서는 **Export Codex prompt**로 근거를 내려받아 로그인된 Codex CLI의 응답과 비교할 수 있습니다.
+프런트엔드를 시작하고 Recovery Queue에서 사고를 선택합니다.
+
+```bash
+cd frontend
+npm install
+VITE_SEMANTIC_API_BASE_URL=http://127.0.0.1:18080 npm run dev
+```
+
+생성 배치의 런북 연결 사례에서는 **Export Codex prompt**로 근거를 내려받아 로그인된 Codex CLI의 응답과 비교할 수 있습니다.

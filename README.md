@@ -8,9 +8,9 @@
 
 ### 1. Recovery Queue에서 사고와 영향을 확인
 
-목록에서 `INC-001`을 선택하면 **검증 단계 · 복구 차단**, 영향받은 **GPU 128개**, 위험 추정 용량 **480 kW**가 보입니다. 오른쪽 **Next check**에는 시설 전기팀의 랙 A/B 전원 재검증이 표시됩니다.
+전체 합성 사고 목록에서 `INC-001`을 선택합니다. 오른쪽 **Selected case**에서 **검증 단계 · 복구 차단**, 영향받은 **GPU 128개**, 위험 추정 용량 **480 kW**와 작업지시 서명 대기 기록을 확인할 수 있습니다.
 
-[![Recovery Queue에서 UPS 사고의 단계, 복구 차단 상태와 다음 확인을 보는 화면](docs/assets/dashboard-preview.jpg)](docs/assets/dashboard-preview.jpg)
+[![전체 사고 목록에서 INC-001을 선택해 복구 차단과 영향을 확인하는 화면](docs/assets/dashboard-preview.jpg)](docs/assets/dashboard-preview.jpg)
 
 ### 2. Recovery Chat에서 복구 판단과 근거를 확인
 
@@ -60,7 +60,11 @@ docker run --rm \
 
 ## 로컬에서 실행하기
 
-Docker와 Node.js/npm이 필요합니다. 저장소 루트에서 전용 UPS 시뮬레이션을 실행합니다.
+Docker와 Node.js/npm이 필요합니다. 일반 사용 흐름은 [혼합 사고 데이터 실행](docs/10_operational_case_study.md#별도-합성-데이터-실행)에서 시작합니다. **Recovery Queue**에서 여러 사고를 조회하고, 그중 `INC-001`이나 다른 사고를 선택해 상세를 확인합니다.
+
+### INC-001 시간차 재현
+
+UPS 사례의 단계 변화를 재현하려면 저장소 루트에서 전용 UPS 시뮬레이션을 실행합니다. 이 환경의 목록에는 대표 사고 한 건이 표시됩니다.
 
 ```bash
 docker compose -p dcai-ups-demo -f compose.ups-simulation.yml up -d
@@ -82,11 +86,11 @@ curl -fsS -X POST -H 'X-UPS-Simulation-Control: advance' \
   http://127.0.0.1:18082/semantic/ups-simulation/advance
 ```
 
-이후 명령을 한 번씩 더 실행하고 사고 상세를 새로고침하면 재검증 통과부터 최종 승인까지 판단 변화를 확인할 수 있습니다. Compose 프로젝트별 볼륨에 진행 위치가 저장됩니다. 첫 장면부터 보려면 새 프로젝트 이름을 사용합니다. 다른 실행과 포트가 겹치면 `UPS_API_PORT`와 프런트엔드 API 주소를 함께 변경합니다. **Case Study → Recovery Replay**는 다섯 시점의 판단을 독립적으로 재생합니다. **Diagnostics**에는 그래프와 로컬 검토 화면이 있습니다.
+이후 명령을 한 번씩 더 실행하고 사고 상세를 새로고침하면 재검증 통과부터 최종 승인까지 판단 변화를 확인할 수 있습니다. Compose 프로젝트별 볼륨에 진행 위치가 저장됩니다. 첫 장면부터 보려면 새 프로젝트 이름을 사용합니다. 다른 실행과 포트가 겹치면 `UPS_API_PORT`와 프런트엔드 API 주소를 함께 변경합니다. **Case Study → Recovery Replay**에서 `INC-001`을 선택하면 다섯 시점의 판단을 독립적으로 재생할 수 있습니다. **Diagnostics**에는 그래프와 로컬 검토 화면이 있습니다.
 
 ### 시나리오 설정
 
-기본 실행에서는 UPS A 출력 상실 사고의 기록을 수동으로 한 단계씩 반영합니다. 새 Compose 프로젝트를 시작할 때 아래 설정으로 진행 방식을 바꿀 수 있습니다.
+UPS 전용 실행에서는 UPS A 출력 상실 사고의 기록을 수동으로 한 단계씩 반영합니다. 새 Compose 프로젝트를 시작할 때 아래 설정으로 진행 방식을 바꿀 수 있습니다.
 
 | 설정 | 확인할 수 있는 상황 |
 | --- | --- |

@@ -101,7 +101,7 @@ export function RecoveryChatPage() {
               <h2>What do you need to check?</h2>
               <button type="button" className="button secondary" onClick={() => ask(urgentQuestion)}>{urgentQuestion}</button>
               <button type="button" className="button secondary" onClick={() => ask(upsExampleQuestion)}>Example · UPS A 장애로 GPU 랙이 B측 전원으로만 가동</button>
-              <Link className="button secondary" to="/recovery-replay">Replay UPS failure recovery</Link>
+              <Link className="button secondary" to="/recovery-replay?incident=INC-001">Replay UPS failure recovery</Link>
             </div>
           ) : null}
           <div className="runbook-thread" role="log" aria-label="Recovery conversation">

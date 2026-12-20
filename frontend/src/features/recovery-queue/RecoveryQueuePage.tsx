@@ -96,7 +96,7 @@ export function RecoveryQueuePage() {
   const [showFilters, setShowFilters] = useState(false)
   const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(null)
   const rows = useMemo(() => filteredRows(data?.followUps ?? [], searchParams), [data, searchParams])
-  const selected = rows.find((row) => row.incident_id === selectedIncidentId) ?? rows[0] ?? null
+  const selected = rows.find((row) => row.incident_id === selectedIncidentId) ?? null
   const filterCount = activeFilterCount(searchParams)
 
   const setParam = (key: string, value?: string, replace = false) => {
@@ -127,7 +127,9 @@ export function RecoveryQueuePage() {
       <PageHeader
         eyebrow="Synthetic demo"
         title="Recovery Queue"
-        description="합성 사고 기록을 조회합니다. 조치 요청은 로컬 감사 기록에 저장됩니다."
+        description={data?.simulation
+          ? 'UPS 시뮬레이션 데이터입니다. 대표 사고 INC-001의 복구 단계를 재현합니다.'
+          : '합성 사고 기록을 조회합니다. 조치 요청은 로컬 감사 기록에 저장됩니다.'}
         actions={(
           <div className="freshness-actions">
             <div className={`freshness ${error || stale ? 'warning' : ''}`}>
@@ -207,14 +209,16 @@ export function RecoveryQueuePage() {
             </div>
           ) : null}
 
-          <div className="queue-layout">
-            <section className="queue-surface" aria-labelledby="queue-heading">
-              <div className="queue-surface-heading">
-                <h2 id="queue-heading">Recovery cases</h2>
-              </div>
-              <RecoveryTable rows={rows} selectedId={selected?.incident_id ?? null} onSelect={setSelectedIncidentId} />
-            </section>
-            <SelectedCasePanel row={selected} review={data?.simulation?.incidentId === selected?.incident_id ? data?.simulation : null} stale={stale} />
+          <div className="queue-results">
+            <div className="queue-layout">
+              <section className="queue-surface" aria-labelledby="queue-heading">
+                <div className="queue-surface-heading">
+                  <h2 id="queue-heading">Recovery cases</h2>
+                </div>
+                <RecoveryTable rows={rows} selectedId={selected?.incident_id ?? null} onSelect={setSelectedIncidentId} />
+              </section>
+              <SelectedCasePanel row={selected} review={data?.simulation?.incidentId === selected?.incident_id ? data?.simulation : null} stale={stale} />
+            </div>
           </div>
         </>
       ) : null}
@@ -248,7 +252,7 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
   return (
     <div className="recovery-table-wrap">
       <table className="recovery-table">
-        <thead><tr><th>Priority</th><th>Recovery case</th><th>Stage</th><th>Recovery status</th><th>Exposure</th><th>Dependency</th><th>Evidence</th><th><span className="sr-only">Open</span></th></tr></thead>
+        <thead><tr><th data-column="priority">Priority</th><th data-column="case">Recovery case</th><th data-column="stage">Stage</th><th data-column="status">Recovery status</th><th data-column="exposure">Exposure</th><th data-column="dependency">Dependency</th><th data-column="evidence">Evidence</th><th data-column="open"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>
           {rows.map((row) => (
             <tr
@@ -258,7 +262,7 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
               aria-selected={selectedId === row.incident_id}
               onClick={() => onSelect(row.incident_id)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(row.incident_id) }
+                if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row.incident_id) }
               }}
             >
               <td data-label="Priority"><div className="priority-cell"><StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} /></div></td>

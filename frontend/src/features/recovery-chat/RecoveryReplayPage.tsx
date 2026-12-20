@@ -1,6 +1,6 @@
 import { ArrowLeft, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { ErrorState, LoadingState, StatusBadge } from '../../components/ui'
 import { EvidenceText } from './EvidenceText'
@@ -37,6 +37,24 @@ function explainReview(step: Step) {
 }
 
 export function RecoveryReplayPage() {
+  const [params] = useSearchParams()
+  const incidentId = params.get('incident')
+  if (incidentId === 'INC-001') return <ReplayCase incidentId={incidentId} />
+
+  return (
+    <AppShell>
+      <header className="replay-page-header">
+        <h1>Recovery Replay</h1>
+        <p>재생할 합성 사례를 선택하세요. 현재 사고 기록은 Recovery Queue에서 확인할 수 있습니다.</p>
+      </header>
+      <section className="workspace-section" aria-label="Available case studies">
+        <Link className="button secondary" to="/recovery-replay?incident=INC-001">INC-001 · UPS A 출력 상실</Link>
+      </section>
+    </AppShell>
+  )
+}
+
+function ReplayCase({ incidentId }: { incidentId: string }) {
   const [replay, setReplay] = useState<Replay | null>(null)
   const [error, setError] = useState(false)
   const [request, setRequest] = useState(0)
@@ -49,7 +67,7 @@ export function RecoveryReplayPage() {
     const controller = new AbortController()
     void (async () => {
       try {
-        const response = await fetch(`${SEMANTIC_API_BASE_URL}/semantic/replay/INC-001`, { signal: controller.signal })
+        const response = await fetch(`${SEMANTIC_API_BASE_URL}/semantic/replay/${encodeURIComponent(incidentId)}`, { signal: controller.signal })
         if (!response.ok) throw new Error('Replay request failed')
         const payload: Replay = await response.json()
         if (payload.mode !== 'synthetic-replay' || !Array.isArray(payload.steps) || !payload.steps.length) throw new Error('Invalid replay')
@@ -59,7 +77,7 @@ export function RecoveryReplayPage() {
       }
     })()
     return () => controller.abort()
-  }, [request])
+  }, [incidentId, request])
 
   const step = replay?.steps[index]
   const stepCount = replay?.steps.length ?? 0
@@ -93,7 +111,7 @@ export function RecoveryReplayPage() {
   return (
     <AppShell>
       <header className="replay-page-header">
-        <Link className="chat-citation" to="/"><ArrowLeft size={15} aria-hidden="true" /> Recovery Chat</Link>
+        <Link className="chat-citation" to="/recovery-replay"><ArrowLeft size={15} aria-hidden="true" /> Case studies</Link>
         <h1>Recovery Replay</h1>
         <StatusBadge label="Synthetic replay" tone="neutral" />
         {replay ? <h2>{replay.title}</h2> : null}

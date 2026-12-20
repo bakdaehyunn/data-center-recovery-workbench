@@ -172,7 +172,7 @@ export function RecoveryCaseOverview({ detail, semantic, showChatLink = false, c
         <div className="decision-callout"><span>Decision now</span><OperationalText source={row.recommended_action} /><small>현재 차단 요인, 영향 범위, 근거 상태를 반영한 우선 조치입니다.</small></div>
       </section> : null}
       {showChatLink && hasRunbookAssignment(row.incident_id) ? <Link className="button secondary case-chat-link" to="/">Open Recovery Chat</Link> : null}
-      {showChatLink && row.incident_id === 'INC-001' ? <Link className="button secondary case-chat-link" to="/recovery-replay">Replay INC-001 recovery</Link> : null}
+      {showChatLink && row.incident_id === 'INC-001' ? <Link className="button secondary case-chat-link" to="/recovery-replay?incident=INC-001">Replay INC-001 recovery</Link> : null}
       {!condensed ? <section className="case-metrics four">
         <Metric label="Stage" value={koreanValue(row.current_stage)} detail={`이 단계 경과 · ${koreanDuration(row.hours_in_current_stage)}`} tone="critical" icon={<Clock3 size={17} />} />
         <Metric label="Affected GPUs" value={knownMetric(row.affected_gpu_count)} detail={`위험에 노출된 용량 · ${knownMetric(row.estimated_capacity_risk_kw, ' kW')}`} tone={row.affected_gpu_count == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />
