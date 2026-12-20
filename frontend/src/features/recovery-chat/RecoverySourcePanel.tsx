@@ -147,7 +147,7 @@ function IncidentRecord({ source, detail, guidance }: { source: Extract<Recovery
           <>
             <div><dt>Status</dt><dd>{koreanValue(validation.validation_status)}</dd></div>
             <div><dt>Validator</dt><dd>{validation.validator_id ?? role ?? '미배정'}</dd></div>
-            <div><dt>Completed</dt><dd>{formatDateTime(validation.validation_completed_at)}</dd></div>
+            <div><dt>Completed</dt><dd>{validation.validation_completed_at ? formatDateTime(validation.validation_completed_at) : '미기록'}</dd></div>
             {validation.failure_reason ? <div><dt>Recorded reason</dt><dd><EvidenceText source={validation.failure_reason} /></dd></div> : null}
           </>
         ) : null}

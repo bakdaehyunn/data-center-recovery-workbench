@@ -7,10 +7,10 @@
 ## UPS 장애 대응 흐름
 
 1. **Recovery Chat**에서 “INC-001 지금은 복구해도 돼?”라고 묻습니다. 첫 A/B 전원 검증이 실패한 시점에는 복구 차단과 시설 전기팀의 재검증이 표시됩니다.
-2. 답변의 `VAL-001`을 누르면 오른쪽 패널에서 검증 기록과 원문을 확인할 수 있습니다. 경보 해소 기록은 UPS 상태를 보여줍니다. 랙 전원이 관찰 기간 동안 안정적이었는지는 별도 기록으로 확인하고, 그 기록이 들어올 때까지 복구 차단을 유지합니다.
+2. 사고 번호를 생략하고 **“왜 1시간 지연됐어?”**라고 묻습니다. 답변은 런북 기준과 실제 지연 사유를 각각 인용합니다. `VAL-001`을 누르면 오른쪽 패널에서 검증 기록과 원문을 볼 수 있습니다. 경보 해소 기록은 UPS 상태를 보여줍니다. 랙 전원이 관찰 기간 동안 안정적이었는지는 별도 기록으로 확인하고, 그 기록이 들어올 때까지 복구 차단을 유지합니다.
 3. **Open handoff**로 같은 판단 시점의 **Shift Handoff**를 엽니다. **Copy handoff**로 다음 확인, 담당 역할, 판단 시각과 근거 ID를 교대 일지에 복사합니다.
 
-[![Recovery Chat에서 INC-001 복구 가능 여부를 묻고 오른쪽에서 VAL-001 검증 근거를 보는 화면](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
+[![Recovery Chat의 복구 판단, 지연 사유 후속 질문, 오른쪽 VAL-001 검증 근거](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
 
 [교대 인수인계 화면](docs/assets/follow-up-detail-preview.jpg) · [복구 대기 목록](docs/assets/dashboard-preview.jpg) · [최종 승인 재생](docs/assets/recovery-replay-approved.jpg) · [캡처 재현 조건](docs/assets/README.md)
 

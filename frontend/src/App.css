@@ -102,8 +102,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .chat-queue-table thead { background: var(--surface-subtle); color: var(--text-soft); }
 .chat-queue-table tbody tr:last-child > * { border-bottom: 0; }
 .runbook-thread { display: grid; gap: 20px; }
-.chat-speaker { margin-bottom: 4px; color: var(--text-soft); font-size: .72rem; font-weight: 750; }
-.chat-speaker-user { text-align: right; }
 .runbook-question { width: fit-content; max-width: 90%; margin: 0 0 10px auto; padding: 10px 14px; border-radius: 12px 12px 3px 12px; background: var(--teal-soft); color: var(--text); font-weight: 700; }
 .runbook-answer { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 3px 12px 12px; background: var(--surface); font-size: .86rem; line-height: 1.55; }
 .runbook-record { color: var(--text-soft); font-size: .74rem; }

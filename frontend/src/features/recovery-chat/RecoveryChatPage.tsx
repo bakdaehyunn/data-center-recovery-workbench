@@ -109,9 +109,7 @@ export function RecoveryChatPage() {
               const { question, kind } = turn
               return (
                 <article key={turn.interactionId} ref={index === turns.length - 1 ? latestTurn : undefined}>
-                  <div className="chat-speaker chat-speaker-user">You</div>
                   <p className="runbook-question">{question}</p>
-                  <div className="chat-speaker">Recovery Chat</div>
                   <div className="runbook-answer">
                     {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id, revision) => {
                       sourceTrigger.current = button
