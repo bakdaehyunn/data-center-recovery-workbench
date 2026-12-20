@@ -52,7 +52,10 @@ class PrivateSemanticQueryEndpointServer(
             val first = simulation.currentSecond()
             simulationWorker?.scheduleWithFixedDelay({
                 graphAccess.write {
-                    runCatching { simulation.tick(first, TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start)) }
+                    runCatching {
+                        simulation.tick(first, TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start))
+                        simulation.publishPendingAlarm()
+                    }
                         .onFailure { log("UPS simulation could not publish the next revision: ${it.message}") }
                 }
             }, 1, 1, TimeUnit.SECONDS)
@@ -62,6 +65,9 @@ class PrivateSemanticQueryEndpointServer(
                         .onFailure { log("UPS simulation maintenance failed: ${it.message}") }
                 }
             }, 5, 5, TimeUnit.SECONDS)
+        }
+        upsSimulation?.takeIf { it.acceptsAlarms }?.let { simulation ->
+            server.createContext("/ingest/ups-alarms") { exchange -> handleAlarm(exchange, simulation) }
         }
         server.createContext("/semantic/ups-simulation", ::handleSimulation)
         server.createContext("/health/live") { exchange -> handleHealth(exchange, "/health/live") { "live" } }
@@ -87,6 +93,38 @@ class PrivateSemanticQueryEndpointServer(
         workers.shutdownNow()
         queryCache?.close()
         graphAccess.write { upsSimulation?.close() }
+    }
+
+    private fun handleAlarm(exchange: HttpExchange, simulation: UpsIngestionSimulation) {
+        exchange.use {
+            exchange.responseHeaders.set("Cache-Control", "no-store")
+            val path = exchange.requestURI.path
+            val response = when {
+                path !in setOf("/ingest/ups-alarms", "/ingest/ups-alarms/heartbeat") ->
+                    PrivateSemanticQueryResponse(404, mapOf("status" to "not_found"))
+                exchange.requestMethod != "POST" ->
+                    PrivateSemanticQueryResponse(405, mapOf("status" to "method_not_allowed"))
+                !simulation.authorizedAlarmSender(exchange.requestHeaders.getFirst("Authorization")) ->
+                    PrivateSemanticQueryResponse(401, mapOf("status" to "unauthorized"))
+                else -> {
+                    val bytes = exchange.requestBody.readNBytes(4097)
+                    if (bytes.size > 4096) PrivateSemanticQueryResponse(413, mapOf("status" to "payload_too_large"))
+                    else try {
+                        val body = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+                        val result = graphAccess.write { simulation.receiveAlarm(body, path.endsWith("/heartbeat")) }
+                        PrivateSemanticQueryResponse(result.status, result.payload)
+                    } catch (_: IllegalArgumentException) {
+                        PrivateSemanticQueryResponse(400, mapOf("status" to "invalid_alarm"))
+                    } catch (_: java.nio.charset.CharacterCodingException) {
+                        PrivateSemanticQueryResponse(400, mapOf("status" to "invalid_alarm"))
+                    } catch (_: Exception) {
+                        log("UPS alarm journal could not persist a request")
+                        PrivateSemanticQueryResponse(503, mapOf("status" to "journal_unavailable"))
+                    }
+                }
+            }
+            writeResponse(exchange, response)
+        }
     }
 
     private fun handleSimulation(exchange: HttpExchange) {
@@ -121,6 +159,16 @@ class PrivateSemanticQueryEndpointServer(
                             simulationUnavailable()
                         }
                 }
+                path == "/semantic/ups-simulation/publish" && exchange.requestMethod == "POST" &&
+                    simulation != null && simulation.acceptsAlarms && !simulation.automatic &&
+                    exchange.requestHeaders.getFirst("X-UPS-Simulation-Control") == "publish" -> graphAccess.write {
+                    runCatching { PrivateSemanticQueryResponse(200,
+                        mapOf("published" to simulation.publishPendingAlarm(), "revision" to simulation.revision.orEmpty())) }
+                        .getOrElse {
+                            log("UPS alarm publication failed: ${it.message}")
+                            simulationUnavailable()
+                        }
+                }
                 else -> PrivateSemanticQueryResponse(404, mapOf("status" to "not_found"))
             }
             writeResponse(exchange, response)
@@ -149,6 +197,22 @@ class PrivateSemanticQueryEndpointServer(
         exchange.responseHeaders.set("X-API-Instance", instance)
         exchange.responseHeaders.set("Cache-Control", "no-store")
         return block(revision)
+    }
+
+    private fun suppressUnverifiedAlarmReadiness(
+        result: PrivateSemanticQueryResponse,
+        revision: SharedUpsRevisions.Revision,
+    ): PrivateSemanticQueryResponse {
+        val source = revision.payload["alarmSource"] as? Map<*, *> ?: return result
+        if (source["status"] == "CURRENT") return result
+        val records = result.payload["records"] as? List<*> ?: return result
+        val visible = records.map {
+            val record = it as? Map<*, *>
+            if (record?.get("incidentId") == "INC-001" && record.containsKey("restoreReadinessSummary")) {
+                record + ("restoreReadinessSummary" to "UPS 경보 원천을 확인할 수 없어 현재 복구 판단을 유보합니다.")
+            } else it
+        }
+        return result.copy(payload = result.payload + ("records" to visible))
     }
 
     private fun simulationUnavailable() = PrivateSemanticQueryResponse(
@@ -230,7 +294,8 @@ class PrivateSemanticQueryEndpointServer(
                     },
                 )
                 if (sharedUpsRevisions != null) withSharedRevision(exchange) { revision ->
-                    endpoint.handle(request.copy(namedGraphs = revision.graphs, revision = revision.id))
+                    val result = endpoint.handle(request.copy(namedGraphs = revision.graphs, revision = revision.id))
+                    suppressUnverifiedAlarmReadiness(result, revision)
                 } else graphAccess.read {
                     upsSimulation?.revision?.let { exchange.responseHeaders.set("X-Simulation-Revision", it) }
                     if (upsSimulation?.available == false) simulationUnavailable() else endpoint.handle(request)

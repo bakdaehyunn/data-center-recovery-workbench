@@ -61,7 +61,8 @@ internal class UpsSimulationGraph(
         val reasoningGraphs = ReasoningOutputGraphUris.forRun(release)
         val events = deliveries.map { it.event }
         val evidence = deliveries.filterNot { it.event is RecoveryEvent.Opened }.map { it.toSourceRecord() }
-        val operationallyClear = events.filterIsInstance<RecoveryEvent.OperationsCheck>().lastOrNull()?.openConditions?.isEmpty() == true
+        val operationallyClear = review.gates.filter { it.key in setOf("alarm", "operations") }
+            .all { it.state == com.dcai.semanticservice.replay.GateStatus.SATISFIED }
         val workflowObserved = events.any { it is RecoveryEvent.Validation }
         val background = (1..backgroundCases).map { "CACHE-%03d".format(java.util.Locale.ROOT, it) }
         val backgroundAssets = base.assets.map { it.assetId }
@@ -135,6 +136,7 @@ internal class UpsSimulationGraph(
         addAll(events.filterIsInstance<RecoveryEvent.Validation>().mapNotNull { it.replaces })
         if (events.any { it is RecoveryEvent.Signoff }) add("WO-001")
         if (events.any { it.evidence.id == "EVIDENCE-001-CLEAR" }) add("EVIDENCE-001")
+        if (events.any { it.evidence.id == UPS_ALARM_CLEARED }) add(UPS_ALARM_ACTIVE)
     }
 
     private fun UpsDelivery.toSourceRecord(): EvidenceSourceRecord {
@@ -158,6 +160,9 @@ internal class UpsSimulationGraph(
             is RecoveryEvent.OperationsCheck -> record.copy(evidenceClass = EvidenceClass.TELEMETRY,
                 supportsId = base.impacts.single().impactId,
                 telemetryStatus = if (receivedEvent.openConditions.isEmpty()) "normal" else "alerting")
+            is RecoveryEvent.Alarm -> record.copy(evidenceClass = EvidenceClass.TELEMETRY,
+                supportsId = base.impacts.single().impactId,
+                telemetryStatus = if (receivedEvent.cleared) "normal" else "alerting")
             else -> record
         }
     }

@@ -1,20 +1,4 @@
-export type Overview = {
-  total_requests: number
-  open_requests: number
-  delayed_requests: number | null
-  critical_asset_delayed: number | null
-  avg_downtime_hours: number | null
-  top_bottleneck_stage: string | null
-  spare_waiting_delay_hours: number | null
-  repeat_failure_asset_count: number | null
-  engineer_assignment_delay_hours: number | null
-  capacity_risk_kw: number | null
-  affected_gpu_count: number | null
-  redundancy_lost_incidents: number
-  vendor_eta_missed_count: number
-  latest_pipeline_run_status: string | null
-  data_quality_status: string
-}
+import type { SimulationReview } from '../../simulationReview'
 
 export type FollowUpItem = {
   priority_rank: number
@@ -60,8 +44,9 @@ export type FollowUpItem = {
 }
 
 export type RecoveryQueueSnapshot = {
-  overview: Overview
   followUps: FollowUpItem[]
+  revision?: string
+  simulation: SimulationReview | null
 }
 
 export type FilterOption = {

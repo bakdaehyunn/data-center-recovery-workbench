@@ -24,7 +24,9 @@ internal sealed interface RecoveryEvent {
     data class Validation(override val evidence: ReplayEvidence, val passed: Boolean, val replaces: String? = null) : RecoveryEvent
     data class Signoff(override val evidence: ReplayEvidence, val validationId: String) : RecoveryEvent
     data class OperationsCheck(override val evidence: ReplayEvidence, val openConditions: List<String>) : RecoveryEvent
-    data class Approval(override val evidence: ReplayEvidence, val validationId: String, val signoffId: String, val operationsCheckId: String) : RecoveryEvent
+    data class Alarm(override val evidence: ReplayEvidence, val cleared: Boolean) : RecoveryEvent
+    data class Approval(override val evidence: ReplayEvidence, val validationId: String, val signoffId: String,
+        val operationsCheckId: String, val alarmId: String? = null) : RecoveryEvent
 }
 
 internal data class ReviewGate(val key: String, val state: GateStatus, val owner: String, val evidenceId: String? = null, val openConditions: List<String> = emptyList()) {
@@ -33,7 +35,7 @@ internal data class ReviewGate(val key: String, val state: GateStatus, val owner
 
 internal data class RecoveryReview(val status: ReviewStatus, val gates: List<ReviewGate>, val approvalId: String?)
 
-internal fun evaluateRecoveryReview(events: List<RecoveryEvent>): RecoveryReview {
+internal fun evaluateRecoveryReview(events: List<RecoveryEvent>, externalAlarmRequired: Boolean = false): RecoveryReview {
     val validations = events.filterIsInstance<RecoveryEvent.Validation>()
     val superseded = validations.mapNotNull { it.replaces }.toSet()
     val currentValidation = validations.filterNot { it.evidence.id in superseded }.singleOrNull()
@@ -42,6 +44,8 @@ internal fun evaluateRecoveryReview(events: List<RecoveryEvent>): RecoveryReview
             !it.evidence.at.isBefore(currentValidation.evidence.at)
     }
     val operations = events.filterIsInstance<RecoveryEvent.OperationsCheck>().lastOrNull()
+    // In the external feed, the caller supplies alarm events in source-version order.
+    val alarm = events.filterIsInstance<RecoveryEvent.Alarm>().lastOrNull()
     val gates = listOf(
         ReviewGate("validation", when (currentValidation?.passed) {
             true -> GateStatus.SATISFIED
@@ -51,11 +55,14 @@ internal fun evaluateRecoveryReview(events: List<RecoveryEvent>): RecoveryReview
         ReviewGate("signoff", if (signoff == null) GateStatus.MISSING else GateStatus.SATISFIED, "Site Reliability",
             signoff?.evidence?.id ?: events.filterIsInstance<RecoveryEvent.WorkOrderOpened>().lastOrNull()?.evidence?.id),
         ReviewGate("operations", when {
-            operations == null -> GateStatus.MISSING
+            operations == null -> if (externalAlarmRequired) GateStatus.BLOCKED else GateStatus.MISSING
             operations.openConditions.isNotEmpty() -> GateStatus.BLOCKED
             else -> GateStatus.SATISFIED
         }, "Data Center Operations", operations?.evidence?.id, operations?.openConditions.orEmpty()),
-    )
+    ) + if (externalAlarmRequired) listOf(
+        ReviewGate("alarm", if (alarm?.cleared == true) GateStatus.SATISFIED else GateStatus.BLOCKED,
+            "Data Center Operations", alarm?.evidence?.id),
+    ) else emptyList()
     val status = when {
         gates.any { it.state == GateStatus.BLOCKED } -> ReviewStatus.BLOCKED
         gates.any { it.state == GateStatus.MISSING } -> ReviewStatus.NEEDS_REVIEW
@@ -65,6 +72,8 @@ internal fun evaluateRecoveryReview(events: List<RecoveryEvent>): RecoveryReview
         events.filterIsInstance<RecoveryEvent.Approval>().lastOrNull {
             it.validationId == currentValidation.evidence.id && it.signoffId == signoff.evidence.id &&
                 it.operationsCheckId == operations.evidence.id &&
+                (!externalAlarmRequired || (alarm?.cleared == true && it.alarmId == alarm.evidence.id &&
+                    !it.evidence.at.isBefore(alarm.evidence.at))) &&
                 !it.evidence.at.isBefore(maxOf(currentValidation.evidence.at, signoff.evidence.at, operations.evidence.at))
         }
     } else null

@@ -13,5 +13,5 @@ export {
 } from './runbookGuidanceModel'
 export { useRecoveryCase } from './useRecoveryCase'
 export { koreanContent, koreanHours, koreanValue } from '../../utils/recoveryContent'
-export { SimulationDecision, SimulationEvidenceDetails } from './SimulationDecision'
-export type { SimulationEvidence } from './simulationReview'
+export { SimulationAlarmSource, SimulationDecision, SimulationEvidenceDetails } from './SimulationDecision'
+export { handoffNextChecks, handoffPath, loadSimulationReview, simulationHeadline, simulationReadinessStatus, type SimulationEvidence, type SimulationReview } from '../../simulationReview'

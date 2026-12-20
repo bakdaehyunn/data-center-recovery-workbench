@@ -7,10 +7,12 @@ const appTitle = 'Data Center Recovery Workbench'
 
 const navigation = [
   { to: '/', label: 'Recovery Chat', icon: MessageSquare, end: true },
-  { to: '/recovery-replay', label: 'Recovery Replay', icon: PlayCircle },
   { to: '/recovery-queue', label: 'Recovery Queue', icon: Activity, end: true },
-  { to: '/reviews', label: 'Review Inbox', icon: ClipboardCheck },
-  { to: '/platform-status', label: 'Platform Status', icon: DatabaseZap },
+  { title: 'Case Study', links: [{ to: '/recovery-replay', label: 'Recovery Replay', icon: PlayCircle }] },
+  { title: 'Diagnostics', links: [
+    { to: '/reviews', label: 'Review Inbox', icon: ClipboardCheck },
+    { to: '/platform-status', label: 'Platform Status', icon: DatabaseZap },
+  ] },
 ]
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -31,20 +33,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <nav className="primary-nav">
-          {navigation.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} onClick={() => setOpen(false)}>
-              <Icon size={18} />
-              <span>{label}</span>
+          {navigation.map((item) => item.links ? (
+            <div className="nav-group" key={item.title}>
+              <span className="nav-group-title">{item.title}</span>
+              {item.links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} onClick={() => setOpen(false)}><Icon size={18} /><span>{label}</span></NavLink>)}
+            </div>
+          ) : (
+            <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setOpen(false)}>
+              <item.icon size={18} />
+              <span>{item.label}</span>
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-context">
-          <span className="context-dot" aria-hidden="true" />
-          <div>
-            <strong>Semantic operations</strong>
-            <span>Simulated source records</span>
-          </div>
-        </div>
       </aside>
       {open ? <button className="nav-scrim" type="button" onClick={() => setOpen(false)} aria-label="Close navigation" /> : null}
       <div className="app-stage">

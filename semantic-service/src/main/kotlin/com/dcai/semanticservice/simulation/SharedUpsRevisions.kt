@@ -52,13 +52,17 @@ class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig) {
             val source = stored["validationSource"] as? Map<*, *> ?: error("Missing validation source")
             val unavailable = source["status"] != "CURRENT" ||
                 (stored["completed"] != true && Duration.between(contact, Instant.now()).seconds >= 15)
-            val visible = if (!unavailable) stored else stored + mapOf(
+            val validationVisible = if (!unavailable) stored else stored + mapOf(
                 "status" to "UNKNOWN", "approvalId" to null,
                 "validationSource" to mapOf(
                     "status" to if (source["status"] == "DISCONNECTED") "DISCONNECTED" else "STALE",
                     "lastSuccessAt" to source["lastSuccessAt"],
                 ),
             )
+            val alarmVersion = (stored["externalAlarmVersion"] as? Number)?.toInt()
+            val health = alarmVersion?.let { UpsAlarmJournal(this).health(it) }
+            val visible = if (health == null) validationVisible else validationVisible + ("alarmSource" to health) +
+                if (health["status"] == "CURRENT") emptyMap() else mapOf("status" to "UNKNOWN", "approvalId" to null)
             Revision(revision, row.getResource("active").uri == REVISION_PREFIX + revision,
                 row.getLiteral("checkpoint").string, row.getLiteral("step").int, visible)
         }
@@ -69,7 +73,7 @@ class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig) {
         check(!ask("""
             ASK { { ?s ?p ?o } UNION {
               GRAPH ?graph { ?s ?p ?o }
-              FILTER (?graph != <$META> && !REGEX(STR(?graph), "^($allowed)${ID.pattern}${'$'}"))
+              FILTER (?graph NOT IN (<$META>, <$UPS_ALARM_GRAPH>) && !REGEX(STR(?graph), "^($allowed)${ID.pattern}${'$'}"))
             } }
         """)) { "Shared UPS revisions require their own Fuseki dataset" }
     }
@@ -147,7 +151,7 @@ class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig) {
         val graphs = select("""
             SELECT DISTINCT ?graph WHERE {
               GRAPH ?graph { ?s ?p ?o }
-              FILTER (?graph != <$META>)
+              FILTER (?graph NOT IN (<$META>, <$UPS_ALARM_GRAPH>))
               BIND(IRI(CONCAT("$REVISION_PREFIX", REPLACE(STR(?graph), "^urn:dcai:graph:[^:]+:", ""))) AS ?revision)
               FILTER NOT EXISTS { GRAPH <$META> { ?revision <urn:ups:checkpoint> ?checkpoint } }
             }
@@ -167,7 +171,7 @@ class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig) {
         }
     }
 
-    private fun select(sparql: String) = ResultSetMgr.read(query.read(sparql, TIMEOUT.toNanos()).inputStream(),
+    internal fun select(sparql: String) = ResultSetMgr.read(query.read(sparql, TIMEOUT.toNanos()).inputStream(),
         ResultSetLang.RS_JSON).let { result ->
         try { result.asSequence().toList() } finally { result.close() }
     }
@@ -175,7 +179,7 @@ class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig) {
     private fun ask(sparql: String) =
         ResultSetMgr.readBoolean(query.read(sparql, TIMEOUT.toNanos()).inputStream(), ResultSetLang.RS_JSON)
 
-    private fun update(sparql: String) = writer.updateDataset(sparql)
+    internal fun update(sparql: String) = writer.updateDataset(sparql)
 
     private fun iri(id: String): String {
         require(ID.matches(id))

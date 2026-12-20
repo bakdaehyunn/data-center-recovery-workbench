@@ -82,13 +82,13 @@ WHERE {
       (COUNT(DISTINCT ?assetWithProvenance) AS ?assetWithProvenanceCount)
     WHERE {
       GRAPH ?canonicalGraph {
-        OPTIONAL { ?incident rdf:type dcai:InfrastructureIncident . }
-        OPTIONAL {
+        { ?incident rdf:type dcai:InfrastructureIncident . }
+        UNION {
           ?incidentWithProvenance rdf:type dcai:InfrastructureIncident ;
             prov:wasDerivedFrom ?incidentSourceRecord .
         }
-        OPTIONAL { ?asset rdf:type dcai:InfrastructureAsset . }
-        OPTIONAL {
+        UNION { ?asset rdf:type dcai:InfrastructureAsset . }
+        UNION {
           ?assetWithProvenance rdf:type dcai:InfrastructureAsset ;
             prov:wasDerivedFrom ?assetSourceRecord .
         }

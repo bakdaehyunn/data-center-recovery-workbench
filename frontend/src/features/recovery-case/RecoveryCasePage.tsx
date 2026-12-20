@@ -1,4 +1,5 @@
-import { SimulationDecision } from './SimulationDecision'
+import { HandoffEvidencePanel, ShiftHandoff } from './ShiftHandoff'
+import type { SimulationEvidence } from '../../simulationReview'
 import { useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
@@ -45,11 +46,24 @@ import { caseTabSearchParams, keyboardCaseTab, recoveryCaseTabs, resolveCaseTab,
 
 export function RecoveryCasePage() {
   const { incidentId } = useParams()
+  const [params] = useSearchParams()
+  return <RecoveryCaseWorkspace key={JSON.stringify([incidentId, params.get('revision'), params.get('snapshot')])} />
+}
+
+function RecoveryCaseWorkspace() {
+  const { incidentId } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = resolveCaseTab(searchParams.get('tab'))
+  const historicalRevision = searchParams.get('revision') ?? undefined
+  const requestedSnapshot = searchParams.get('snapshot')
+  const [source, setSource] = useState<{ revision: string; record: SimulationEvidence }>()
+  const sourceTrigger = useRef<HTMLButtonElement>(null)
   const { detail, simulation, semantic, selectedDependencies, loading, error, partialError, refresh } =
-    useRecoveryCase(incidentId, 'full', undefined, searchParams.get('revision') ?? undefined)
+    useRecoveryCase(incidentId, 'full', undefined, historicalRevision)
+  const unavailableSnapshot = !loading && (!!error && !!historicalRevision || !!requestedSnapshot && simulation?.revision !== requestedSnapshot)
+  const showHandoff = activeTab === 'overview' && !!simulation && !loading && !unavailableSnapshot
+  const activeSource = showHandoff && source?.revision === simulation?.revision ? source?.record : undefined
   const tabRefs = useRef<Partial<Record<CaseTab, HTMLButtonElement | null>>>({})
 
   const selectTab = (tab: CaseTab) => {
@@ -66,11 +80,11 @@ export function RecoveryCasePage() {
       <div className="case-page">
         <div className="case-breadcrumbs"><Link to="/recovery-queue"><ArrowLeft size={14} /> Recovery Queue</Link><ChevronRight size={14} /><span>{detail?.request.request_number ?? incidentId}</span></div>
         {loading && !detail ? <LoadingState label="사고 상세를 불러오는 중입니다" /> : null}
-        {error && !detail ? <ErrorState message="사고 상세를 불러오지 못했습니다." retry={refresh} /> : null}
-        {detail ? (
+        {unavailableSnapshot ? <EmptyState title="Handoff snapshot unavailable" description="링크에 지정된 인수인계 시점의 근거를 확인할 수 없습니다." action={{ label: 'Open latest case', href: `/recovery-cases/${encodeURIComponent(incidentId ?? '')}` }} /> : null}
+        {error && !detail && !unavailableSnapshot ? <ErrorState message="사고 상세를 불러오지 못했습니다." retry={refresh} /> : null}
+        {detail && !unavailableSnapshot ? (
           <>
-            <CaseHeader detail={detail} onBack={() => navigate(-1)} onRefresh={refresh} loading={loading} />
-            {simulation ? <div className="workspace-section"><SimulationDecision review={simulation} /></div> : null}
+            <CaseHeader detail={detail} onBack={() => navigate(-1)} onRefresh={refresh} loading={loading} condensed={!!simulation} />
             {partialError ? <div className="inline-notice warning" role="status"><AlertTriangle size={16} />{partialError}</div> : null}
             <nav className="case-tabs" role="tablist" aria-label="Recovery case workspaces">
               {recoveryCaseTabs.map((tab, index) => (
@@ -95,7 +109,22 @@ export function RecoveryCasePage() {
               ))}
             </nav>
             <section id={`case-panel-${activeTab}`} className="case-workspace" role="tabpanel" aria-labelledby={`case-tab-${activeTab}`}>
-              {activeTab === 'overview' ? <RecoveryCaseOverview detail={detail} semantic={semantic} showChatLink /> : null}
+              {activeTab === 'overview' && showHandoff && simulation ? (
+                <div className={activeSource ? 'handoff-layout has-source' : 'handoff-layout'}>
+                  <div className="workspace-stack">
+                    <ShiftHandoff key={simulation.revision} detail={detail} review={simulation} historical={!!historicalRevision || !!requestedSnapshot} onRefresh={refresh}
+                      onEvidence={(record, event) => {
+                        sourceTrigger.current = event.currentTarget
+                        setSource({ revision: simulation.revision, record })
+                      }} />
+                    <RecoveryCaseOverview detail={detail} semantic={semantic} showChatLink condensed />
+                  </div>
+                  {activeSource ? <HandoffEvidencePanel record={activeSource} onClose={() => {
+                    setSource(undefined)
+                    sourceTrigger.current?.focus()
+                  }} /> : null}
+                </div>
+              ) : activeTab === 'overview' && !loading ? <RecoveryCaseOverview detail={detail} semantic={semantic} showChatLink /> : null}
               {activeTab === 'recovery' ? <RecoveryTab detail={detail} onActionComplete={refresh} /> : null}
               {activeTab === 'impact' ? <ImpactTab detail={detail} /> : null}
               {activeTab === 'evidence' ? <EvidenceTab detail={detail} semantic={semantic} /> : null}
@@ -108,57 +137,54 @@ export function RecoveryCasePage() {
   )
 }
 
-function CaseHeader({ detail, onBack, onRefresh, loading }: { detail: RequestDetail; onBack: () => void; onRefresh: () => void; loading: boolean }) {
+function CaseHeader({ detail, onBack, onRefresh, loading, condensed }: { detail: RequestDetail; onBack: () => void; onRefresh: () => void; loading: boolean; condensed: boolean }) {
   const row = detail.request
-  const owner = detail.work_orders[0]?.assigned_team ?? 'Unknown'
   return (
     <header className="case-header">
       <div className="case-header-main">
         <button type="button" className="icon-button quiet" onClick={onBack} aria-label="Go back"><ArrowLeft size={17} /></button>
         <div className="case-identity">
           <div><span className="eyebrow">Recovery case</span><h1>{row.request_number}</h1></div>
-          <OperationalText source={row.request_title} />
-          <div className="case-badges">
+          {condensed ? null : <OperationalText source={row.request_title} />}
+          {!condensed ? <div className="case-badges">
             <StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} />
             <StatusBadge label={koreanValue(detail.restore_readiness.status)} tone={readinessTone(detail.restore_readiness.status)} />
             <StatusBadge label={koreanEvidence(detail.impact_confidence_status, detail.impact_trust_flags.length)} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} />
-          </div>
+          </div> : null}
         </div>
         <button type="button" className="icon-button quiet" onClick={onRefresh} aria-label="Refresh recovery case"><RefreshCcw size={17} className={loading ? 'spin' : ''} /></button>
       </div>
-      <dl className="case-header-facts">
+      {!condensed ? <dl className="case-header-facts">
         <div><dt>Current stage</dt><dd>{koreanValue(row.current_stage)}</dd></div>
         <div><dt>Time blocked</dt><dd>{koreanDuration(row.hours_in_current_stage)}</dd></div>
-        <div><dt>Owner</dt><dd>{koreanValue(owner)}</dd></div>
         <div><dt>Exposure</dt><dd>{knownMetric(row.affected_gpu_count)} GPUs · {knownMetric(row.estimated_capacity_risk_kw, ' kW')}</dd></div>
-      </dl>
-      <div className="case-primary-action"><span>Recommended next action</span><OperationalText source={row.recommended_action} /></div>
+      </dl> : null}
     </header>
   )
 }
 
-export function RecoveryCaseOverview({ detail, semantic, showChatLink = false }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null; showChatLink?: boolean }) {
+export function RecoveryCaseOverview({ detail, semantic, showChatLink = false, condensed = false }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null; showChatLink?: boolean; condensed?: boolean }) {
   const row = detail.request
   return (
     <div className="workspace-stack">
-      <section className="decision-brief">
+      {!condensed ? <section className="decision-brief">
         <div className="decision-main"><span className="eyebrow">Operational brief</span><h2 title={row.request_title}>{koreanContent(row.request_title) ?? row.request_number}</h2><OperationalText source={detail.restore_readiness.summary ?? row.reason_summary} /></div>
         <div className="decision-callout"><span>Decision now</span><OperationalText source={row.recommended_action} /><small>현재 차단 요인, 영향 범위, 근거 상태를 반영한 우선 조치입니다.</small></div>
-      </section>
+      </section> : null}
       {showChatLink && hasRunbookAssignment(row.incident_id) ? <Link className="button secondary case-chat-link" to="/">Open Recovery Chat</Link> : null}
       {showChatLink && row.incident_id === 'INC-001' ? <Link className="button secondary case-chat-link" to="/recovery-replay">Replay INC-001 recovery</Link> : null}
-      <section className="case-metrics four">
-        <Metric label="Blocker" value={koreanValue(row.current_stage)} detail={`이 단계 경과 · ${koreanDuration(row.hours_in_current_stage)}`} tone="critical" icon={<Clock3 size={17} />} />
+      {!condensed ? <section className="case-metrics four">
+        <Metric label="Stage" value={koreanValue(row.current_stage)} detail={`이 단계 경과 · ${koreanDuration(row.hours_in_current_stage)}`} tone="critical" icon={<Clock3 size={17} />} />
         <Metric label="Affected GPUs" value={knownMetric(row.affected_gpu_count)} detail={`위험에 노출된 용량 · ${knownMetric(row.estimated_capacity_risk_kw, ' kW')}`} tone={row.affected_gpu_count == null ? 'neutral' : 'warning'} icon={<Cpu size={17} />} />
         <Metric label="Redundancy" value={koreanValue(row.redundancy_state)} detail={row.mitigation_status ? `완화 조치 · ${koreanValue(row.mitigation_status)}` : '완화 조치 상태 미기록'} tone={row.redundancy_state?.includes('LOST') ? 'critical' : 'neutral'} icon={<ShieldCheck size={17} />} />
         <Metric label="Evidence" value={koreanEvidence(detail.impact_confidence_status, detail.impact_trust_flags.length)} detail={semantic?.incidentEvidence?.found ? '사고 근거 연결 확인' : '근거 연결 확인 필요'} tone={evidenceTone(detail.impact_confidence_status, detail.impact_trust_flags.length)} icon={<Database size={17} />} />
-      </section>
+      </section> : null}
       <section className="workspace-section">
         <div className="section-heading"><div><h2>Recovery progress</h2><p>인계할 때 현재 단계와 기준 시간 초과 여부를 함께 확인할 수 있습니다.</p></div></div>
         <RecoveryTimeline detail={detail} />
       </section>
       <section className="overview-grid">
-        <div className="workspace-section compact"><div className="section-heading"><div><h2>Current ownership</h2><p>이 사고를 이어서 처리할 담당자</p></div></div><WorkOrderSummary detail={detail} /></div>
+        <div className="workspace-section compact"><div className="section-heading"><div><h2>Work orders</h2><p>작업지시별 배정과 상태</p></div></div><WorkOrderSummary detail={detail} /></div>
         <div className="workspace-section compact"><div className="section-heading"><div><h2>Latest activity</h2><p>최근 운영 근거</p></div></div><ActivityList detail={detail} limit={4} /></div>
       </section>
     </div>
@@ -184,7 +210,24 @@ function RecoveryTimeline({ detail }: { detail: RequestDetail }) {
 
 function WorkOrderSummary({ detail }: { detail: RequestDetail }) {
   if (!detail.work_orders.length) return <EmptyState title="연결된 작업지시가 없습니다" description="이 사고에 담당 근거가 연결되어 있지 않습니다." />
-  return <div className="structured-list">{detail.work_orders.map((order) => <div key={order.work_order_id}><UserRound size={16} /><div><strong>{koreanValue(order.assigned_team)}</strong><span>{koreanValue(order.work_order_status)} · {koreanValue(order.assigned_engineer_id ?? 'Unassigned')}</span>{order.required_spare_name ? <small>{koreanAsset(order.required_spare_name)} · {koreanValue(order.stock_status)}</small> : null}</div></div>)}</div>
+  const visibleOrders = new Map(detail.work_orders.map((order) => [JSON.stringify([
+    order.work_order_id, order.assigned_team, order.assigned_engineer_id, order.work_order_status,
+    order.required_spare_name, order.stock_status,
+  ]), order]))
+  return (
+    <div className="structured-list">
+      {[...visibleOrders].map(([key, order]) => (
+        <div key={key}>
+          <UserRound size={16} />
+          <div>
+            <strong>{order.work_order_id} · {koreanValue(order.assigned_team)}</strong>
+            <span>{koreanValue(order.work_order_status)} · {order.assigned_engineer_id ?? '담당자 미기록'}</span>
+            {order.required_spare_name ? <small>{koreanAsset(order.required_spare_name)} · {koreanValue(order.stock_status)}</small> : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function ActivityList({ detail, limit }: { detail: RequestDetail; limit?: number }) {

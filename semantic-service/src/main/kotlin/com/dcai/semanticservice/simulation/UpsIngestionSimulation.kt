@@ -5,6 +5,7 @@ import com.dcai.semanticservice.graph.FusekiCredentials
 import com.dcai.semanticservice.graph.FusekiNamedGraphWriter
 import com.dcai.semanticservice.graph.FusekiReadOnlyConfig
 import com.dcai.semanticservice.ingestion.FileSourceExtractLoader
+import com.dcai.semanticservice.replay.RecoveryEvent
 import com.dcai.semanticservice.replay.RecoveryReviewReplay
 import com.dcai.semanticservice.replay.evaluateRecoveryReview
 import java.net.URI
@@ -25,7 +26,30 @@ class UpsIngestionSimulation private constructor(
     private val lockChannel: FileChannel,
     private val fixtureDigest: String,
     internal val shared: SharedUpsRevisions?,
+    private val externalToken: String?,
 ) : AutoCloseable {
+    private val journal = externalToken?.let { UpsAlarmJournal(checkNotNull(shared)) }
+    internal val acceptsAlarms = journal != null
+
+    internal fun authorizedAlarmSender(header: String?): Boolean =
+        externalToken != null && header != null && MessageDigest.isEqual(
+            "Bearer $externalToken".toByteArray(), header.toByteArray(),
+        )
+
+    internal fun receiveAlarm(body: String, heartbeat: Boolean): UpsAlarmResult =
+        checkNotNull(journal).let { if (heartbeat) it.heartbeat(body) else it.accept(body) }
+
+    internal fun publishPendingAlarm(): Boolean {
+        val alarms = journal?.alarms() ?: return false
+        val current = checkNotNull(shared).resolve()
+        if (current?.publishedAlarmVersions() == alarms.map(UpsAlarm::version)) return false
+        publish(index, alarms)
+        return true
+    }
+
+    private fun SharedUpsRevisions.Revision.publishedAlarmVersions() =
+        (payload["externalAlarmVersions"] as? List<*>)?.map { (it as Number).toInt() }
+
     private val run = UUID.randomUUID().toString()
     private var index = 0
     private var snapshot = emptyMap<String, Any?>()
@@ -97,10 +121,33 @@ class UpsIngestionSimulation private constructor(
         }
     }
 
-    private fun publish(step: Int) {
+    private fun withExternalAlarm(delivery: UpsDelivery): UpsDelivery? = when (delivery.recordId) {
+        "EVIDENCE-001" -> null
+        "EVIDENCE-001-CLEAR" -> {
+            val event = delivery.event as RecoveryEvent.OperationsCheck
+            delivery.copy(event = event.copy(evidence = event.evidence.copy(
+                id = "EVIDENCE-001-STABLE",
+                title = "Post-repair power stability confirmed",
+                original = "Both feeds remained available at all four racks throughout the post-repair observation window.",
+            )))
+        }
+        "APPROVAL-001" -> {
+            val event = delivery.event as RecoveryEvent.Approval
+            delivery.copy(event = event.copy(
+                evidence = event.evidence.copy(original =
+                    "Approved recovery for INC-001 based on VAL-001-RERUN, WO-001-SIGNOFF, EVIDENCE-001-STABLE and UPS-ALARM-001-CLEARED."),
+                operationsCheckId = "EVIDENCE-001-STABLE", alarmId = UPS_ALARM_CLEARED,
+            ))
+        }
+        else -> delivery
+    }
+
+    private fun publish(step: Int, alarms: List<UpsAlarm>? = journal?.alarms()) {
         val second = scenario.steps[step]
-        val deliveries = scenario.delivered(second)
-        val decision = evaluateRecoveryReview(deliveries.map { it.event })
+        val scheduled = scenario.delivered(second)
+        val deliveries = if (alarms == null) scheduled else scheduled.mapNotNull(::withExternalAlarm) +
+            alarms.map { UpsDelivery(second, UPS_ALARM_SOURCE, it.version, it.event(), it) }
+        val decision = evaluateRecoveryReview(deliveries.map { it.event }, externalAlarmRequired = alarms != null)
         // Each candidate has independent graph names, including retries of the same step.
         val nextRevision = if (shared == null) "$run:$step" else "ups-${UUID.randomUUID()}-$step"
         val stale = scenario.validationStale(second)
@@ -125,12 +172,20 @@ class UpsIngestionSimulation private constructor(
             },
             "policyId" to policy.id,
             "evidence" to (deliveries.map { delivery ->
-                delivery.event.evidence.payload() + mapOf(
-                    "sourceSystem" to delivery.source, "sourceRecordId" to "SRC-${delivery.recordId}",
-                    "recordVersion" to delivery.version, "deliverAt" to scenario.clock(delivery.second).toString(),
-                    "receivedAt" to scenario.clock(scenario.receivedSecond(delivery)).toString(),
+                val timing = delivery.alarm?.let { alarm ->
+                    mapOf("sourceRecordId" to UPS_ALARM_RECORD, "assetId" to UPS_ALARM_ASSET,
+                        "alarmState" to if (alarm.version == 1) "ACTIVE" else "CLEARED",
+                        "receivedAt" to alarm.receivedAt.toString())
+                } ?: mapOf("sourceRecordId" to "SRC-${delivery.recordId}",
+                    "deliverAt" to scenario.clock(delivery.second).toString(),
+                    "receivedAt" to scenario.clock(scenario.receivedSecond(delivery)).toString())
+                delivery.event.evidence.payload() + timing + mapOf(
+                    "sourceSystem" to delivery.source, "recordVersion" to delivery.version,
                 )
             } + policy.payload()),
+        ) + if (alarms == null) emptyMap() else mapOf(
+            "externalAlarmVersion" to (alarms.lastOrNull()?.version ?: 0),
+            "externalAlarmVersions" to alarms.map(UpsAlarm::version),
         )
         val publishedRevision = if (shared == null) {
             available = false
@@ -140,15 +195,16 @@ class UpsIngestionSimulation private constructor(
         } else {
             val current = shared.resolve()
             current?.let(::requireCheckpoint)
-            if (current != null && current.step == step) current.id else {
-                check((current?.step ?: -1) == step - 1) { "UPS checkpoint is not at the previous step" }
+            if (current != null && current.step == step &&
+                current.publishedAlarmVersions() == alarms?.map(UpsAlarm::version)) current.id else {
+                check((current?.step ?: -1) == step - 1 || current?.step == step) { "UPS checkpoint is not at the previous step" }
                 shared.cleanUnpublished()
                 graph.publish(deliveries, scenario.clock(second), decision, stale, nextRevision)
                 shared.publish(current, nextRevision, checkpointKey(), step, nextSnapshot)
                 nextRevision
             }
         }
-        snapshot = nextSnapshot
+        snapshot = nextSnapshot + ("revision" to publishedRevision)
         index = step
         revision = publishedRevision
         available = true
@@ -185,6 +241,10 @@ class UpsIngestionSimulation private constructor(
                 "automatic" -> IngestionMode.AUTOMATIC
                 else -> error("DCAI_UPS_SIMULATION_MODE must be manual or automatic")
             }
+            val token = env["DCAI_UPS_ALARM_TOKEN"]
+            require(token == null || (role == "writer" && scenario == UpsScenario.NORMAL && token.length in 16..128)) {
+                "External UPS ingress requires a shared normal-scenario writer and an alarm token"
+            }
             val fuseki = datasetConfig(env)
             val state = Path.of(requireNotNull(env["DCAI_UPS_SIMULATION_STATE_DIR"])).toAbsolutePath()
             Files.createDirectories(state)
@@ -198,6 +258,7 @@ class UpsIngestionSimulation private constructor(
                 update(Files.readAllBytes(fixture))
                 update(Files.readAllBytes(schedule))
                 update("ups-ingestion-v1".toByteArray())
+                if (token != null) update("ups-external-alarm-v1".toByteArray())
                 if (backgroundCases > 0) update("background-v1:$backgroundCases".toByteArray())
             }
             val graph = UpsSimulationGraph(repoRoot, FileSourceExtractLoader().load(fixture),
@@ -207,7 +268,7 @@ class UpsIngestionSimulation private constructor(
                 checkNotNull(lock.tryLock()) { "UPS simulation already owns this state directory" }
                 return UpsIngestionSimulation(UpsIngestionScenario(schedule, scenario), mode == IngestionMode.AUTOMATIC,
                     graph, state.resolve("cursor"), lock, HexFormat.of().formatHex(digest.digest()),
-                    if (role == "writer") SharedUpsRevisions(fuseki) else null) to fuseki
+                    if (role == "writer") SharedUpsRevisions(fuseki) else null, token) to fuseki
             } catch (failure: Throwable) {
                 lock.close()
                 throw failure

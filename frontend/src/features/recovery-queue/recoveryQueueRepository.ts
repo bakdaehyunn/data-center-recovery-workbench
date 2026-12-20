@@ -1,17 +1,8 @@
 import { semanticQueryCatalog } from '../../semanticQueryCatalog'
 import { postSemanticQuery, SemanticRequestError, type SemanticQueryOptions } from '../../semanticQueryClient'
-import { pinSimulation } from '../../semanticSimulationClient'
-import type { FilterMetadata, FilterOption, FollowUpItem, Overview, RecoveryQueueSnapshot } from './recoveryQueueModel'
-
-type SemanticDashboardOverviewRecord = {
-  totalIncidents: number
-  capacityRiskKw: number
-  affectedGpuCount: number
-  trustFindingCount: number
-  avgDurationHours?: number
-  repeatFailureAssetCount?: number
-  engineerAssignmentDelayHours?: number
-}
+import { pinSimulation, SimulationRevisionChanged } from '../../semanticSimulationClient'
+import { loadSimulationReview, simulationHeadline, simulationReadinessStatus } from '../../simulationReview'
+import type { FilterMetadata, FilterOption, FollowUpItem, RecoveryQueueSnapshot } from './recoveryQueueModel'
 
 export type SemanticFollowUpQueueRecord = {
   graphUri: string
@@ -81,13 +72,12 @@ export type SemanticTopologyDependencyRecord = {
 
 type SemanticFilterMetadataRecord = { filterType: string; id: string; label?: string }
 
-export async function fetchRecoveryQueueSnapshot(): Promise<RecoveryQueueSnapshot> {
-  const { overviewRecord, followUps } = await fetchFollowUpReadModel()
-  return { overview: buildOverview(overviewRecord, followUps), followUps }
+export function fetchRecoveryQueueSnapshot(): Promise<RecoveryQueueSnapshot> {
+  return fetchFollowUpReadModel({}, true)
 }
 
 export async function fetchReviewAttentionSignals(): Promise<FollowUpItem[]> {
-  return (await fetchFollowUpReadModel()).followUps
+  return (await fetchFollowUpReadModel({}, true)).followUps
 }
 
 export async function fetchFilterMetadata(): Promise<FilterMetadata> {
@@ -112,30 +102,41 @@ export async function fetchFilterMetadata(): Promise<FilterMetadata> {
 }
 
 export async function fetchFollowUpRecords(options: SemanticQueryOptions = {}) {
+  return fetchFollowUpReadModel(options, false)
+}
+
+async function fetchFollowUpReadModel(options: SemanticQueryOptions, includeDependencies: boolean) {
   const load = async () => {
     const revision = await pinSimulation(options.signal)
-    const [queueRecords, detailRecords] = await Promise.all([
-      postSemanticQuery<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList, {}, { ...options, revision }),
-      postSemanticQuery<SemanticFollowUpDetailRecord>(semanticQueryCatalog.followUpDetail, {}, { ...options, revision }),
+    const observed = new Set<string>()
+    const queryOptions = { ...options, revision, observeRevision: (value: string) => {
+      observed.add(value)
+      options.observeRevision?.(value)
+    } }
+    const [queueRecords, detailRecords, dependencyRecords] = await Promise.all([
+      postSemanticQuery<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList, {}, queryOptions),
+      postSemanticQuery<SemanticFollowUpDetailRecord>(semanticQueryCatalog.followUpDetail, {}, queryOptions),
+      includeDependencies ? postSemanticQuery<SemanticTopologyDependencyRecord>(semanticQueryCatalog.topologyDependencies, {}, queryOptions) : [],
     ])
-    return { followUps: buildFollowUps(queueRecords, detailRecords), revision }
+    const simulation = queueRecords.some((record) => record.incidentId === 'INC-001')
+      ? await loadSimulationReview(observed, options.signal) : null
+    const followUps = buildFollowUps(queueRecords, detailRecords, dependencyRecords).map((row) =>
+      simulation?.incidentId === row.incident_id ? {
+        ...row,
+        request_title: simulation.evidence.find((record) => record.id === row.incident_id)?.title ?? row.request_title,
+        restore_readiness_status: simulationReadinessStatus(simulation),
+        restore_readiness_summary: simulationHeadline(simulation),
+      } : row,
+    )
+    return { followUps, revision, simulation }
   }
   try {
     return await load()
   } catch (error) {
-    if (error instanceof SemanticRequestError && error.status === 409 && !options.signal?.aborted) return load()
+    if (!options.signal?.aborted && (error instanceof SimulationRevisionChanged ||
+      error instanceof SemanticRequestError && error.status === 409)) return load()
     throw error
   }
-}
-
-async function fetchFollowUpReadModel(): Promise<{ overviewRecord?: SemanticDashboardOverviewRecord; followUps: FollowUpItem[] }> {
-  const [overviewRecords, queueRecords, detailRecords, dependencyRecords] = await Promise.all([
-    postSemanticQuery<SemanticDashboardOverviewRecord>(semanticQueryCatalog.dashboardOverview),
-    postSemanticQuery<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList),
-    postSemanticQuery<SemanticFollowUpDetailRecord>(semanticQueryCatalog.followUpDetail),
-    postSemanticQuery<SemanticTopologyDependencyRecord>(semanticQueryCatalog.topologyDependencies),
-  ])
-  return { overviewRecord: overviewRecords[0], followUps: buildFollowUps(queueRecords, detailRecords, dependencyRecords) }
 }
 
 export function buildFollowUps(
@@ -209,44 +210,6 @@ function mapFollowUp(record: SemanticFollowUpQueueRecord, detail?: SemanticFollo
   }
 }
 
-function buildOverview(record: SemanticDashboardOverviewRecord | undefined, followUps: FollowUpItem[]): Overview {
-  const delayed = followUps.map(isKnownDelayed)
-  const criticalDelayed = followUps.filter((row) => row.priority_level === 'CRITICAL').map(isKnownDelayed)
-  const recoveryHours = followUps.filter((row) => row.current_stage === 'RECOVERY').map((row) => row.hours_in_current_stage)
-  return {
-    total_requests: record?.totalIncidents ?? followUps.length,
-    open_requests: followUps.length,
-    delayed_requests: delayed.some((value) => value == null) ? null : delayed.filter(Boolean).length,
-    critical_asset_delayed: criticalDelayed.some((value) => value == null) ? null : criticalDelayed.filter(Boolean).length,
-    avg_downtime_hours: record?.avgDurationHours ?? null,
-    top_bottleneck_stage: topStage(followUps),
-    spare_waiting_delay_hours: sumKnown(recoveryHours),
-    repeat_failure_asset_count: record?.repeatFailureAssetCount ?? null,
-    engineer_assignment_delay_hours: record?.engineerAssignmentDelayHours ?? null,
-    capacity_risk_kw: record?.capacityRiskKw ?? sumKnown(followUps.map((row) => row.estimated_capacity_risk_kw)),
-    affected_gpu_count: record?.affectedGpuCount ?? sumKnown(followUps.map((row) => row.affected_gpu_count)),
-    redundancy_lost_incidents: followUps.filter((row) => isRedundancyLost(row.redundancy_state)).length,
-    vendor_eta_missed_count: followUps.filter((row) => isVendorPartsEscalation(row.vendor_status)).length,
-    latest_pipeline_run_status: record ? 'SEMANTIC_GRAPH' : null,
-    data_quality_status: record == null ? 'Unknown' : record.trustFindingCount > 0 ? 'Needs review' : 'Trusted',
-  }
-}
-
-function isKnownDelayed(row: FollowUpItem): boolean | null {
-  if (row.estimated_capacity_risk_kw == null || row.hours_in_current_stage == null) return null
-  return row.estimated_capacity_risk_kw > 0 || row.hours_in_current_stage > 0
-}
-
-function sumKnown(values: (number | null)[]): number | null {
-  if (values.some((value) => value == null)) return null
-  return values.reduce<number>((total, value) => total + requireNumber(value), 0)
-}
-
-function requireNumber(value: number | null): number {
-  if (value == null) throw new Error('Expected a known number')
-  return value
-}
-
 function compareNullableDesc(left: number | null, right: number | null): number {
   if (left == null) return right == null ? 0 : 1
   if (right == null) return -1
@@ -258,11 +221,6 @@ function uniqueBy<T>(keyFor: (item: T) => string) {
   return (item: T) => !seen.has(keyFor(item)) && Boolean(seen.add(keyFor(item)))
 }
 
-function topStage(rows: FollowUpItem[]): string | null {
-  const [stage] = [...rows.reduce<Map<string, number>>((summary, row) => summary.set(row.current_stage, (summary.get(row.current_stage) ?? 0) + 1), new Map()).entries()]
-    .sort(([, left], [, right]) => right - left)[0] ?? []
-  return stage ?? null
-}
 
 export function normalizeRedundancyState(value?: string | null): string | null {
   if (!value) return null
@@ -274,7 +232,6 @@ export function normalizeRedundancyState(value?: string | null): string | null {
 
 export function isRedundancyLost(value?: string | null) { return normalizeRedundancyState(value) === 'REDUNDANCY_LOST' }
 export function normalizeVendorStatus(value?: string | null) { return value ? canonicalStage(value) : null }
-export function isVendorPartsEscalation(value?: string | null) { return ['VENDOR_ENGAGED', 'PARTS_REVIEW'].includes(normalizeVendorStatus(value) ?? '') }
 export function canonicalStage(value: string) {
   const normalized = lastSegment(value).trim()
   if (!normalized) return 'UNKNOWN'
@@ -285,7 +242,7 @@ export function lastSegment(value: string) { return value.split(/[/#:]/).filter(
 export function unique(values: string[]) { return [...new Set(values)] }
 
 function restoreReadinessStatusFor(summary?: string): string {
-  if (!summary) return 'UNKNOWN'
+  if (!summary || summary.includes('현재 복구 판단을 유보')) return 'UNKNOWN'
   const normalized = summary.toLowerCase()
   if (normalized.includes('not ready') || normalized.includes('blocked')) return 'NOT_READY'
   if (normalized.includes('ready for review') || normalized.includes('ready')) return 'READY'

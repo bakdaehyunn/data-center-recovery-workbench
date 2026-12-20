@@ -1,4 +1,4 @@
-import { loadSimulationReview } from './simulationReview'
+import { loadSimulationReview } from '../../simulationReview'
 import { pinSimulation, SimulationRevisionChanged } from '../../semanticSimulationClient'
 import { semanticQueryCatalog } from '../../semanticQueryCatalog'
 import { postSemanticQuery, SemanticRequestError } from '../../semanticQueryClient'

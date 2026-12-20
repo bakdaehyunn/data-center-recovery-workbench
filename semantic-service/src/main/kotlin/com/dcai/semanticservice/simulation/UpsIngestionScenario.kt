@@ -9,7 +9,7 @@ import java.time.Instant
 internal enum class UpsScenario { NORMAL, VALIDATION_OUTAGE }
 internal enum class IngestionMode { MANUAL, AUTOMATIC }
 
-internal data class UpsDelivery(val second: Long, val source: String, val version: Int, val event: RecoveryEvent) {
+internal data class UpsDelivery(val second: Long, val source: String, val version: Int, val event: RecoveryEvent, val alarm: UpsAlarm? = null) {
     val recordId = event.evidence.id
 }
 

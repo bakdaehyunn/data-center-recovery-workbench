@@ -2,14 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
   ChevronDown,
   Clock3,
   Cpu,
   Filter,
   RefreshCcw,
   Search,
-  ShieldAlert,
   SlidersHorizontal,
   Zap,
   X,
@@ -18,6 +16,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { fetchFilterMetadata, fetchRecoveryQueueSnapshot } from './recoveryQueueRepository'
 import { AppShell } from '../../app/AppShell'
 import { ErrorState, LoadingState, Metric, PageHeader, StatusBadge } from '../../components/ui'
+import { SimulationAlarmSource, SimulationEvidenceDetails } from '../recovery-case'
+import { handoffNextChecks, type SimulationReview } from '../../simulationReview'
 import { OperationalText } from '../../components/OperationalText'
 import { koreanAsset, koreanContent, koreanDuration, koreanEvidence, koreanValue } from '../../utils/recoveryContent'
 import { useAsyncResource } from '../../hooks/useAsyncResource'
@@ -78,6 +78,11 @@ function sumKnown(values: (number | null)[]): number | null {
     : values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
 }
 
+function evidenceLabel(row: FollowUpItem) {
+  return row.impact_confidence_status === 'TRUSTED' && row.impact_trust_issue_count === 0
+    ? '기록된 검토 이슈 없음' : koreanEvidence(row.impact_confidence_status, row.impact_trust_issue_count)
+}
+
 function knownMetric(value: number | null, suffix = '', fractionDigits = 0): string {
   return value == null ? '미확인' : `${value.toFixed(fractionDigits)}${suffix}`
 }
@@ -112,10 +117,8 @@ export function RecoveryQueuePage() {
     filterMetadata.refresh()
   }
 
-  const critical = rows.filter((row) => row.priority_level === 'CRITICAL').length
   const restoreBlocked = rows.filter((row) => row.restore_readiness_status === 'NOT_READY').length
-  const evidenceReview = rows.filter((row) => row.impact_confidence_status !== 'TRUSTED' || row.impact_trust_issue_count > 0).length
-  const redundancyLost = rows.filter((row) => row.redundancy_state?.includes('LOST')).length
+  const unverified = rows.filter((row) => row.restore_readiness_status === 'UNKNOWN' || row.restore_readiness_status === 'REVIEW').length
   const capacityExposed = sumKnown(rows.map((row) => row.estimated_capacity_risk_kw))
   const affectedGpus = sumKnown(rows.map((row) => row.affected_gpu_count))
 
@@ -146,11 +149,10 @@ export function RecoveryQueuePage() {
       {data ? (
         <>
           <section className="signal-strip" aria-label="Critical recovery signals">
-            <Metric label="Active cases" value={rows.length} detail={`전체 ${data.followUps.length}건`} icon={<Clock3 size={17} />} />
-            <Metric label="Restore blocked" value={restoreBlocked} detail="운영 복귀 차단" tone={restoreBlocked ? 'critical' : 'success'} icon={<AlertTriangle size={17} />} />
-            <Metric label="Critical priority" value={critical} detail="즉시 조율 대상" tone={critical ? 'critical' : 'success'} icon={<ShieldAlert size={17} />} />
+            <Metric label="Matching cases" value={rows.length} detail={`전체 ${data.followUps.length}건`} icon={<Clock3 size={17} />} />
+            <Metric label="Restore blocked" value={restoreBlocked} detail="기록으로 확인된 복구 차단" tone={restoreBlocked ? 'critical' : 'neutral'} icon={<AlertTriangle size={17} />} />
+            <Metric label="Needs verification" value={unverified} detail="복구 판단에 추가 확인이 필요한 사고" tone={unverified ? 'warning' : 'neutral'} icon={<Search size={17} />} />
             <Metric label="Capacity exposed" value={knownMetric(capacityExposed, ' kW')} detail={`영향받은 GPU ${knownMetric(affectedGpus)}`} tone={capacityExposed == null ? 'neutral' : 'warning'} icon={<Zap size={17} />} />
-            <Metric label="Evidence review" value={evidenceReview} detail={`이중화 상실 ${redundancyLost}건`} tone={evidenceReview ? 'warning' : 'success'} icon={<CheckCircle2 size={17} />} />
           </section>
 
           <section className="queue-toolbar" aria-label="Recovery queue controls">
@@ -172,7 +174,7 @@ export function RecoveryQueuePage() {
                 <span>Sort</span>
                 <select value={searchParams.get('sort') ?? 'priority'} onChange={(event) => setParam('sort', event.target.value)}>
                   <option value="priority">운영 우선순위</option>
-                  <option value="blocked">차단 시간순</option>
+                  <option value="blocked">단계 경과 시간순</option>
                   <option value="capacity">위험 용량순</option>
                   <option value="gpus">영향받은 GPU 수</option>
                 </select>
@@ -191,7 +193,7 @@ export function RecoveryQueuePage() {
               <FilterSelect label="Asset" value={searchParams.get('asset') ?? ''} onChange={(value) => setParam('asset', value)} options={metadata?.assets.map((item) => ({ value: item.id, label: koreanAsset(item.id) })) ?? []} />
               <FilterSelect label="Priority" value={searchParams.get('priority') ?? ''} onChange={(value) => setParam('priority', value)} options={(metadata?.priority_levels ?? ['CRITICAL', 'HIGH', 'MEDIUM']).map((value) => ({ value, label: koreanValue(value) }))} />
               <FilterSelect label="Recovery stage" value={searchParams.get('stage') ?? ''} onChange={(value) => setParam('stage', value)} options={(metadata?.stages ?? []).map((value) => ({ value, label: koreanValue(value) }))} />
-              <FilterSelect label="Evidence" value={searchParams.get('evidence') ?? ''} onChange={(value) => setParam('evidence', value)} options={[{ value: 'trusted', label: '신뢰 확인' }, { value: 'review', label: '검토 필요' }]} />
+              <FilterSelect label="Evidence" value={searchParams.get('evidence') ?? ''} onChange={(value) => setParam('evidence', value)} options={[{ value: 'trusted', label: '기록된 이슈 없음' }, { value: 'review', label: '검토 필요' }]} />
             </section>
           ) : null}
 
@@ -208,12 +210,11 @@ export function RecoveryQueuePage() {
           <div className="queue-layout">
             <section className="queue-surface" aria-labelledby="queue-heading">
               <div className="queue-surface-heading">
-                <div><span className="eyebrow">Decision workspace</span><h2 id="queue-heading">Ranked recovery cases</h2></div>
-                <span>진행 중 {rows.length}건</span>
+                <h2 id="queue-heading">Recovery cases</h2>
               </div>
               <RecoveryTable rows={rows} selectedId={selected?.incident_id ?? null} onSelect={setSelectedIncidentId} />
             </section>
-            <SelectedCasePanel row={selected} />
+            <SelectedCasePanel row={selected} review={data?.simulation?.incidentId === selected?.incident_id ? data?.simulation : null} stale={stale} />
           </div>
         </>
       ) : null}
@@ -247,7 +248,7 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
   return (
     <div className="recovery-table-wrap">
       <table className="recovery-table">
-        <thead><tr><th>Priority</th><th>Recovery case</th><th>Current blocker</th><th>Exposure</th><th>Owner / dependency</th><th>Evidence</th><th><span className="sr-only">Open</span></th></tr></thead>
+        <thead><tr><th>Priority</th><th>Recovery case</th><th>Stage</th><th>Recovery status</th><th>Exposure</th><th>Dependency</th><th>Evidence</th><th><span className="sr-only">Open</span></th></tr></thead>
         <tbody>
           {rows.map((row) => (
             <tr
@@ -260,12 +261,13 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
                 if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(row.incident_id) }
               }}
             >
-              <td data-label="Priority"><div className="priority-cell"><strong>#{row.priority_rank}</strong><StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} /></div></td>
-              <td data-label="Recovery case"><div className="case-cell"><strong>{row.request_number}</strong><span title={row.asset_id}>{koreanAsset(row.asset_id)}</span><small title={row.zone_id}>{koreanAsset(row.zone_id)}</small></div></td>
-              <td data-label="Current blocker"><div className="blocker-cell"><strong>{koreanValue(row.current_stage)}</strong><span><Clock3 size={13} /> {row.hours_in_current_stage == null ? '단계 경과 시간 미확인' : `이 단계에서 ${koreanDuration(row.hours_in_current_stage)} 경과`}</span><small title={row.recommended_action}>{koreanContent(row.recommended_action) ?? '원문에 기록된 권장 조치가 있습니다.'}</small></div></td>
+              <td data-label="Priority"><div className="priority-cell"><StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} /></div></td>
+              <td data-label="Recovery case"><div className="case-cell"><strong>{row.request_number}</strong>{koreanContent(row.request_title) ? <span>{koreanContent(row.request_title)}</span> : null}<span title={row.asset_id}>{koreanAsset(row.asset_id)}</span><small title={row.zone_id}>{koreanAsset(row.zone_id)}</small></div></td>
+              <td data-label="Stage"><div className="blocker-cell"><strong>{koreanValue(row.current_stage)}</strong><span><Clock3 size={13} /> {row.hours_in_current_stage == null ? '단계 경과 시간 미확인' : `이 단계에서 ${koreanDuration(row.hours_in_current_stage)} 경과`}</span></div></td>
+              <td data-label="Recovery status"><StatusBadge label={koreanValue(row.restore_readiness_status)} tone={readinessTone(row.restore_readiness_status)} /></td>
               <td data-label="Exposure"><div className="exposure-cell"><span><Cpu size={14} /> {knownMetric(row.affected_gpu_count)} GPU</span><span><Zap size={14} /> {knownMetric(row.estimated_capacity_risk_kw, ' kW')}</span>{row.redundancy_state?.includes('LOST') ? <small className="critical-text">이중화 상실</small> : null}</div></td>
-              <td data-label="Owner / dependency"><span className="owner-cell">{dependencyOwner(row)}</span></td>
-              <td data-label="Evidence"><StatusBadge label={koreanEvidence(row.impact_confidence_status, row.impact_trust_issue_count)} tone={evidenceTone(row.impact_confidence_status, row.impact_trust_issue_count)} /></td>
+              <td data-label="Dependency"><span className="owner-cell">{dependencyLabel(row)}</span></td>
+              <td data-label="Evidence"><StatusBadge label={evidenceLabel(row)} tone={evidenceTone(row.impact_confidence_status, row.impact_trust_issue_count)} /></td>
               <td data-label="Open"><Link className="row-link" to={`/recovery-cases/${row.incident_id}`} onClick={(event) => event.stopPropagation()} aria-label={`Open recovery case ${row.request_number}`}><ArrowRight size={17} /></Link></td>
             </tr>
           ))}
@@ -275,10 +277,10 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
   )
 }
 
-function dependencyOwner(row: FollowUpItem) {
+function dependencyLabel(row: FollowUpItem) {
   if (row.dependency_roles.length) return [...new Set(row.dependency_roles.map(koreanValue))].join(', ')
   if (row.vendor_status && row.vendor_status !== 'UNKNOWN') return `공급업체 연계 · ${koreanValue(row.vendor_status)}`
-  return '담당자 또는 의존 관계 미기록'
+  return '의존 관계 미기록'
 }
 
 function relativeTime(date: Date | null) {
@@ -287,8 +289,9 @@ function relativeTime(date: Date | null) {
   return minutes ? `${minutes}분 전에 갱신됨` : '방금 갱신됨'
 }
 
-function SelectedCasePanel({ row }: { row: FollowUpItem | null }) {
+function SelectedCasePanel({ row, review, stale }: { row: FollowUpItem | null; review?: SimulationReview | null; stale: boolean }) {
   if (!row) return <aside className="case-preview empty"><strong>선택된 사고가 없습니다.</strong><p>사고를 선택하면 권장 조치와 근거를 볼 수 있습니다.</p></aside>
+  const next = review && !stale ? handoffNextChecks(review)[0] : null
   return (
     <aside className="case-preview" aria-label={`Selected recovery case ${row.request_number}`}>
       <div className="case-preview-header">
@@ -296,19 +299,32 @@ function SelectedCasePanel({ row }: { row: FollowUpItem | null }) {
         <StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} />
       </div>
       <h3 title={row.request_title}>{koreanContent(row.request_title) ?? row.request_number}</h3>
-      <div className="primary-action-callout"><span>Recommended next action</span><OperationalText source={row.recommended_action} /></div>
+      {next ? <div className="primary-action-callout"><span>Next check</span><p>{next.label}</p>{next.owner ? <p>Owner · {koreanValue(next.owner)}</p> : null}</div>
+        : !review && !stale && row.recommended_action !== 'No governed recommendation is available' ? <div className="primary-action-callout"><span>Recommended next action</span><OperationalText source={row.recommended_action} /></div> : null}
       <dl className="preview-facts">
-        <div><dt>Current blocker</dt><dd>{koreanValue(row.current_stage)}</dd></div>
-        <div><dt>Time blocked</dt><dd>{koreanDuration(row.hours_in_current_stage)}</dd></div>
-        <div><dt>Owner / dependency</dt><dd>{dependencyOwner(row)}</dd></div>
+        <div><dt>Stage</dt><dd>{koreanValue(row.current_stage)}</dd></div>
+        <div><dt>Time in stage</dt><dd>{koreanDuration(row.hours_in_current_stage)}</dd></div>
+        <div><dt>Dependency</dt><dd>{dependencyLabel(row)}</dd></div>
         <div><dt>Operational exposure</dt><dd>{knownMetric(row.affected_gpu_count)} GPU · {knownMetric(row.estimated_capacity_risk_kw, ' kW')}</dd></div>
       </dl>
       <div className="preview-statuses">
         <StatusBadge label={koreanValue(row.restore_readiness_status)} tone={readinessTone(row.restore_readiness_status)} />
-        <StatusBadge label={koreanEvidence(row.impact_confidence_status, row.impact_trust_issue_count)} tone={evidenceTone(row.impact_confidence_status, row.impact_trust_issue_count)} />
+        <StatusBadge label={evidenceLabel(row)} tone={evidenceTone(row.impact_confidence_status, row.impact_trust_issue_count)} />
       </div>
       <OperationalText className="preview-reason" source={row.restore_readiness_summary ?? row.reason_summary} />
+      {review?.alarmSource ? <SelectedCaseAlarm review={review} /> : null}
       <Link className="button primary full-width" to={`/recovery-cases/${row.incident_id}`}>Open recovery case <ArrowRight size={16} /></Link>
     </aside>
+  )
+}
+
+function SelectedCaseAlarm({ review }: { review: SimulationReview }) {
+  const alarmId = review.gates.find((gate) => gate.key === 'alarm')?.evidenceId
+  const evidence = review.evidence.find((item) => item.id === alarmId)
+  return (
+    <section aria-label="Latest UPS alarm">
+      <SimulationAlarmSource review={review} />
+      {evidence ? <details><summary>{evidence.id}</summary><SimulationEvidenceDetails record={evidence} /></details> : null}
+    </section>
   )
 }

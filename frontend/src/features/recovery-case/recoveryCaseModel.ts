@@ -1,4 +1,4 @@
-import type { SimulationReview } from './simulationReview'
+import type { SimulationReview } from '../../simulationReview'
 import type { FollowUpItem } from '../recovery-queue'
 import type {
   AiProposalItem,

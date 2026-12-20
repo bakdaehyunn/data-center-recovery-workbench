@@ -1,8 +1,9 @@
 import { useEffect, type MouseEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
-import { buildRunbookGuidance, getRunbookStagePolicy, SimulationDecision, useRecoveryCase, type RequestDetail } from '../recovery-case'
+import { buildRunbookGuidance, getRunbookStagePolicy, handoffPath, SimulationDecision, useRecoveryCase, type RequestDetail } from '../recovery-case'
 import type { RecoverySource } from './RecoverySourcePanel'
 
 type OpenSource = (event: MouseEvent<HTMLButtonElement>, source: RecoverySource) => void
@@ -25,7 +26,10 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpe
     <RecoveryRequestFailure message={topic === 'readiness' ? '현재 복구 가능 여부를 확인할 수 없습니다.' : `${incidentId}의 복구 기록을 조회할 수 없습니다.`} failure={failure ?? resourceFailure} interactionId={interactionId} retry={refresh} />
   )
   if (simulation && (topic === 'readiness' || topic === 'recovery')) {
-    return <SimulationDecision review={simulation} onEvidence={(record, event) => onOpen(event, { kind: 'simulation-evidence', record })} />
+    return <>
+      <SimulationDecision review={simulation} onEvidence={(record, event) => onOpen(event, { kind: 'simulation-evidence', record })} />
+      <Link className="button secondary" to={handoffPath(simulation)}>Open handoff</Link>
+    </>
   }
   const openCitation: OpenSource = (event, source) => onOpen(event, { ...source, revision: simulation?.sharedRevision ? simulation.revision : undefined })
   if (topic === 'readiness') {

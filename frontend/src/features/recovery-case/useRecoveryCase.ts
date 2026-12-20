@@ -6,7 +6,7 @@ import type {
   RequestDetail,
   RequestSemanticContext,
 } from './recoveryCaseModel'
-import { simulationHeadline, type SimulationReview } from './simulationReview'
+import { simulationHeadline, simulationReadinessStatus, type SimulationReview } from '../../simulationReview'
 import { SimulationRevisionChanged } from '../../semanticSimulationClient'
 import { openRecoveryCase, type RecoveryCaseScope } from './recoveryCaseRepository'
 
@@ -82,8 +82,7 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
             if (resource.kind === 'topology') topology = resource.dependencies
           })
           if (review) {
-            const status = review.status === 'UNKNOWN' || review.status === 'NEEDS_REVIEW' ? 'UNKNOWN'
-              : review.status === 'READY_FOR_REVIEW' ? 'READY' : 'NOT_READY'
+            const status = simulationReadinessStatus(review)
             const summary = simulationHeadline(review)
             mergedDetail = {
               ...mergedDetail,
