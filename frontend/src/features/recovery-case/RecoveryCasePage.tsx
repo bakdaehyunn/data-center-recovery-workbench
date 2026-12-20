@@ -51,7 +51,8 @@ export function RecoveryCasePage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = resolveCaseTab(searchParams.get('tab'))
-  const { detail, simulation, semantic, selectedDependencies, loading, error, partialError, refresh } = useRecoveryCase(incidentId)
+  const { detail, simulation, semantic, selectedDependencies, loading, error, partialError, refresh } =
+    useRecoveryCase(incidentId, 'full', undefined, searchParams.get('revision') ?? undefined)
   const tabRefs = useRef<Partial<Record<CaseTab, HTMLButtonElement | null>>>({})
 
   const selectTab = (tab: CaseTab) => {

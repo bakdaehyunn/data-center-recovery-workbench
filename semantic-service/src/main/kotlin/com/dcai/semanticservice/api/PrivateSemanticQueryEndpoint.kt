@@ -77,7 +77,7 @@ class PrivateSemanticQueryEndpoint(
             val parameters = request.parameters()
             val pageRequest = parameters.pageRequest()
             val queryParameters = parameters - PAGING_PARAMETER_NAMES
-            val report = queryExecutor.execute(queryId, queryParameters, pageRequest) { request.observeDependency(queryId, it) }
+            val report = queryExecutor.execute(queryId, queryParameters, pageRequest, request.namedGraphs) { request.observeDependency(queryId, it) }
             val envelope = queryResultShaper.shape(report)
             val payload = responseSerializer.serialize(envelope, report.page)
             PrivateSemanticQueryResponse(
@@ -182,6 +182,7 @@ data class PrivateSemanticQueryRequest(
     val path: String,
     val body: String = "",
     val observeDependency: (String, FusekiCall) -> Unit = { _, _ -> },
+    val namedGraphs: List<String> = emptyList(),
 )
 
 data class PrivateSemanticQueryResponse(

@@ -27,7 +27,7 @@ export type SemanticPage<T> = {
   provenance: SemanticEnvelope<T>['provenance']
 }
 
-export type SemanticQueryOptions = { signal?: AbortSignal; interactionId?: string; observeRevision?: (revision: string) => void }
+export type SemanticQueryOptions = { signal?: AbortSignal; interactionId?: string; revision?: string; observeRevision?: (revision: string) => void }
 
 export class SemanticRequestError extends Error {
   readonly requestId: string | null
@@ -55,6 +55,7 @@ export async function postSemanticQuery<T>(
   const hasParameters = Object.keys(parameters).length > 0
   if (hasParameters) headers.set('Content-Type', 'application/json')
   if (options.interactionId) headers.set('X-Interaction-Id', options.interactionId)
+  if (options.revision) headers.set('X-Simulation-Revision', options.revision)
 
   const response = await fetch(`${SEMANTIC_API_BASE_URL}${semanticQueryPath(queryId)}`, {
     method: 'POST',
@@ -69,6 +70,7 @@ export async function postSemanticQuery<T>(
   if (revision) options.observeRevision?.(revision)
   const requestId = response.headers.get('X-Request-Id')
   if (!response.ok) throw new SemanticRequestError(requestId, options.interactionId, response.status)
+  if (options.revision && revision !== options.revision) throw new SemanticRequestError(requestId, options.interactionId, 409)
   try {
     return validateSemanticEnvelope<T>(await response.json(), queryId).records
   } catch (cause) {

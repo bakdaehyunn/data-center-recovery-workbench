@@ -12,6 +12,24 @@ import org.apache.jena.riot.RDFDataMgr
 class FusekiNamedGraphWriter(
     private val config: FusekiGraphStoreConfig = FusekiGraphStoreConfig.fromEnvironment(),
 ) : NamedGraphStore {
+    internal fun updateDataset(sparql: String) {
+        val connection = (URI("${config.datasetUrl}/update").toURL().openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = TIMEOUT_MILLIS
+            readTimeout = TIMEOUT_MILLIS
+            setRequestProperty("Content-Type", "application/sparql-update; charset=utf-8")
+            config.credentials?.let { setRequestProperty("Authorization", it.authorization) }
+        }
+        try {
+            connection.outputStream.use { it.write(sparql.toByteArray(StandardCharsets.UTF_8)) }
+            val status = connection.responseCode
+            check(status in 200..299) { "Fuseki dataset update failed with HTTP $status" }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     override fun replaceNamedGraph(graphUri: String, model: Model): NamedGraphWriteResult {
         requireControlledGraphUri(graphUri)
 
@@ -23,6 +41,7 @@ class FusekiNamedGraphWriter(
             connectTimeout = TIMEOUT_MILLIS
             readTimeout = TIMEOUT_MILLIS
             setRequestProperty("Content-Type", "text/turtle; charset=utf-8")
+            config.credentials?.let { setRequestProperty("Authorization", it.authorization) }
         }
 
         return try {
@@ -56,6 +75,7 @@ class FusekiNamedGraphWriter(
             connectTimeout = TIMEOUT_MILLIS
             readTimeout = TIMEOUT_MILLIS
             setRequestProperty("Accept", "text/turtle")
+            config.credentials?.let { setRequestProperty("Authorization", it.authorization) }
         }
 
         return try {
@@ -93,6 +113,7 @@ class FusekiNamedGraphWriter(
             requestMethod = "DELETE"
             connectTimeout = TIMEOUT_MILLIS
             readTimeout = TIMEOUT_MILLIS
+            config.credentials?.let { setRequestProperty("Authorization", it.authorization) }
         }
 
         return try {

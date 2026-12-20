@@ -114,3 +114,72 @@ React 개발 서버와 같은 환경에서 연결한 Kotlin·Fuseki Docker 구�
 ## 검증 결과 해석
 
 이 문서의 자동화와 브라우저 실험은 로컬 합성 입력 기준입니다. 브라우저에서 장애 시나리오를 확인했으며, 자동으로 실행되는 전체 브라우저 E2E 묶음과 실제 운영 환경 검증은 별도 범위입니다. 설비 연동, 도메인 정책 검증, 운영 SLO와 업무 효과는 현장 검증으로 판단합니다.
+
+## 공유 리비전과 Kubernetes
+
+로컬 kind 시험은 24시간 관제에서 조회 API가 교체되는 동안 `INC-001`의 판단과 근거가 계속 같은 리비전에서 제공되는지 확인한다. 단일 노드 시험이며 Fuseki는 한 Pod와 하나의 볼륨을 사용한다. 배포는 Kubernetes 1.29 이상의 네이티브 사이드카와 기본 StorageClass를 사용한다. Fuseki Basic 인증은 격리된 로컬 시험 환경에 적용한다. [시스템 설계](01_architecture.md#다중-api의-공유-리비전-설계)
+
+저장소 루트에서 별도 kind 클러스터를 준비하고 이미지와 자격 증명을 넣는다.
+
+```bash
+kind create cluster --name dcai-ups
+kubectl config use-context kind-dcai-ups
+kubectl create namespace dcai-ups-revisions
+docker build -t dcai-ups-semantic:local -f semantic-service/Dockerfile .
+kind load docker-image --name dcai-ups dcai-ups-semantic:local
+
+ups_credentials=$(mktemp -d)
+chmod 700 "$ups_credentials"
+for role in reader writer; do
+  openssl rand -hex 24 | tr -d '\n' > "$ups_credentials/$role"
+  printf '%s: %s\n' "$role" "$(cat "$ups_credentials/$role")" >> "$ups_credentials/users"
+  kubectl -n dcai-ups-revisions create secret generic "ups-fuseki-$role" \
+    --from-file="password=$ups_credentials/$role"
+done
+kubectl -n dcai-ups-revisions create secret generic ups-fuseki-users \
+  --from-file="users=$ups_credentials/users"
+rm "$ups_credentials/reader" "$ups_credentials/writer" "$ups_credentials/users"
+rmdir "$ups_credentials"
+
+kubectl apply -k deploy/ups-kubernetes
+kubectl -n dcai-ups-revisions rollout status deployment/ups-api --timeout=120s
+```
+
+브라우저 시험에서 조회 Service와 수집기에 연결하는 포트 포워드는 별도 터미널에서 각각 실행한다. UI는 `frontend`에서 `VITE_SEMANTIC_API_BASE_URL=http://127.0.0.1:18082 npm run dev`로 실행한다. 수집 단계는 **Recovery Chat**에서 “INC-001 지금 복구해도 돼?”를 다시 물어 확인한다. 이전 답변에서 근거를 열어 그 시점의 기록이 표시되는지 비교한다.
+
+```bash
+kubectl -n dcai-ups-revisions port-forward svc/ups-api 18082:18081
+kubectl -n dcai-ups-revisions port-forward pod/ups-writer-0 18083:18080
+curl -fsS -X POST -H 'X-UPS-Simulation-Control: advance' \
+  http://127.0.0.1:18083/semantic/ups-simulation/advance
+```
+
+정상 흐름을 자동 검증하려면 새 데이터셋에서 두 조회 Pod 각각에 포트 포워드를 열고 `python3 scripts/check_ups_shared_revisions.py verify WRITER_URL API_POD_1_URL API_POD_2_URL`를 실행한다. 중단 흐름은 별도의 빈 데이터셋에 수집기 `DCAI_UPS_SIMULATION=validation-outage`를 적용하고 `--scenario validation-outage`로 확인한다. 활성 체크포인트는 시나리오와 입력 버전에 묶인다.
+
+교체 중 측정에는 클러스터 내부 Service 주소를 사용한다. 로컬 포트 포워드는 특정 Pod 연결을 유지하므로 Service의 Pod 전환을 측정할 때는 클러스터 안에서 다음 명령을 실행한다.
+
+```bash
+kubectl -n dcai-ups-revisions run ups-probe --image=python:3.12-slim --restart=Never --command -- sleep 3600
+kubectl -n dcai-ups-revisions wait --for=condition=Ready pod/ups-probe --timeout=90s
+kubectl -n dcai-ups-revisions exec -i ups-probe -- \
+  python - probe http://ups-api:18081 --seconds 60 < scripts/check_ups_shared_revisions.py
+```
+
+측정 시작 30초 뒤 다른 터미널에서 시험용 API Pod 한 개를 `kubectl -n dcai-ups-revisions delete pod <api-pod> --grace-period=0 --force`로 삭제하거나 `kubectl -n dcai-ups-revisions rollout restart deployment/ups-api`를 실행한다. 조회 1개와 2개 구성에 같은 절차를 적용하고 다음 시험 전에는 모든 Pod의 준비 상태를 확인한다. 출력에는 표본별 리비전과 Pod, HTTP 실패·타임아웃 건수, 마지막까지 복구되지 않은 구간이 포함된다.
+
+정상 6개, 검증 원천 중단 8개 리비전을 두 API Pod에서 각각 비교했다. 원천이 끊긴 동안에는 승인 기록이 먼저 도착해도 판단을 유보했고 재연결 후 유효한 재검증을 받자 승인 기록을 표시했다. 브라우저에서 답변과 자동으로 열린 패널의 리비전이 일치했고, 새 답변이 나온 뒤에도 이전 재검증 원문을 열 수 있었다. 패널을 닫은 뒤 대화가 유지됐다.
+
+게시 실패 시 활성 리비전과 체크포인트가 유지되고 재시도에서 근거가 중복되지 않았다. 게시 성공 응답을 유실시켰을 때는 수집기가 활성 리비전을 다시 확인한 뒤 다음 단계로 진행했다. 수집기 교체 후 미게시 그래프가 정리됐고, 만료된 리비전은 `409`를 반환했다. Fuseki 중단 중 API는 생존 상태를 유지하면서 조회 불가를 반환했고, Fuseki 재기동 후 같은 볼륨에서 게시 상태를 읽었다.
+
+### Pod 교체 측정 결과
+
+단일 노드 kind에서 승인까지 진행한 `INC-001`의 판단과 근거를 내부 Service로 초당 한 번씩 조회했다. 구성과 교체 방법별로 60회씩 측정했다.
+
+| 조회 API Pod 수 | 교체 방식 | 조회 성공 | 실패 | 관측 중단 |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | 강제 종료 | 58 / 60 | 연결 오류 2건 | 2초 |
+| 2 | 강제 종료 | 60 / 60 | 0건 | 0초 |
+| 1 | 롤링 교체 | 60 / 60 | 0건 | 0초 |
+| 2 | 롤링 교체 | 60 / 60 | 0건 | 0초 |
+
+네 시험에서 리비전 불일치와 타임아웃은 0건이었다. 롤링 교체에서는 `maxSurge: 1`이 새 Pod를 먼저 띄웠고, 예고 없는 종료에서는 두 번째 Pod가 조회를 이어갔다. 중단 시간은 1초 간격 표본에서 관측한 값이다.

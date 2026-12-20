@@ -1,5 +1,5 @@
 import { ArrowUp, Download } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { LoadingState } from '../../components/ui'
@@ -14,7 +14,7 @@ import {
 } from '../recovery-case'
 import { IncidentSourcePanel, RecoverySourcePanel, type RecoverySource } from './RecoverySourcePanel'
 import { UrgentQueueAnswer } from './UrgentQueueAnswer'
-import { IncidentRecoveryAnswer } from './IncidentRecoveryAnswer'
+import { IncidentRecoveryAnswer, type CaseSnapshot } from './IncidentRecoveryAnswer'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 
 const urgentQuestion = '지금 우선 확인할 사고는 뭐야?'
@@ -47,7 +47,7 @@ function buildTurn(question: string, previous?: Turn): Turn {
 export function RecoveryChatPage() {
   const [turns, setTurns] = useState<(Turn & { interactionId: string })[]>([])
   const [draft, setDraft] = useState('')
-  const [source, setSource] = useState<RecoverySource | null>(null)
+  const [source, setSource] = useState<(RecoverySource & { automatic?: { snapshot?: CaseSnapshot } }) | null>(null)
   const [focusSource, setFocusSource] = useState(false)
   const sourceTrigger = useRef<HTMLElement | null>(null)
   const questionInput = useRef<HTMLInputElement>(null)
@@ -68,6 +68,12 @@ export function RecoveryChatPage() {
     setSource({ ...target, interactionId: crypto.randomUUID() })
   }
 
+  const onCaseSnapshot = useCallback((interactionId: string, snapshot: CaseSnapshot) => {
+    setSource((current) => current?.kind === 'case' && current.automatic && current.interactionId === interactionId
+      ? { ...current, automatic: { snapshot } }
+      : current)
+  }, [])
+
   const ask = (question: string) => {
     const turn = { ...buildTurn(question, latest), interactionId: crypto.randomUUID() }
     setTurns((previous) => [...previous, turn])
@@ -75,7 +81,10 @@ export function RecoveryChatPage() {
     if (caseToOpen && window.matchMedia('(min-width: 1001px)').matches) {
       sourceTrigger.current = questionInput.current
       setFocusSource(false)
-      setSource({ kind: 'case', incidentId: caseToOpen, tab: 'overview', interactionId: turn.interactionId })
+      setSource({
+        kind: 'case', incidentId: caseToOpen, tab: 'overview', interactionId: turn.interactionId,
+        automatic: 'incidentId' in turn ? {} : undefined,
+      })
     }
   }
 
@@ -102,12 +111,12 @@ export function RecoveryChatPage() {
                 <article key={turn.interactionId} ref={index === turns.length - 1 ? latestTurn : undefined}>
                   <p className="runbook-question">{question}</p>
                   <div className="runbook-answer">
-                    {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id) => {
+                    {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id, revision) => {
                       sourceTrigger.current = button
                       setFocusSource(true)
-                      setSource({ kind: 'case', incidentId: id, tab: 'overview', interactionId: crypto.randomUUID() })
+                      setSource({ kind: 'case', incidentId: id, tab: 'overview', interactionId: crypto.randomUUID(), revision })
                     }} /> : null}
-                    {'incidentId' in turn && turn.kind !== 'incident' ? <IncidentRecoveryAnswer interactionId={turn.interactionId} incidentId={turn.incidentId} topic={turn.kind} onOpen={openSource} /> : null}
+                    {'incidentId' in turn && turn.kind !== 'incident' ? <IncidentRecoveryAnswer interactionId={turn.interactionId} incidentId={turn.incidentId} topic={turn.kind} onOpen={openSource} onCaseSnapshot={onCaseSnapshot} /> : null}
                     {kind === 'unscoped' ? <p>우선 확인할 사고를 물어보거나 <button className="chat-citation" type="button" onClick={() => ask(upsExampleQuestion)}>UPS 장애 예시</button>를 열어 보세요.</p> : null}
                     {kind === 'example' ? <RunbookExampleAnswer question={question} interactionId={turn.interactionId} openSource={openSource} /> : null}
                   </div>
@@ -128,6 +137,11 @@ export function RecoveryChatPage() {
         </section>
         {source?.kind === 'runbook' || source?.kind === 'simulation-evidence' ? (
           <RecoverySourcePanel source={source} detail={null} semantic={null} guidance={null} focusOnOpen={focusSource} onClose={() => setSource(null)} />
+        ) : source?.kind === 'case' && source.automatic ? (
+          <RecoverySourcePanel source={source} detail={source.automatic.snapshot?.detail ?? null}
+            simulation={source.automatic.snapshot?.simulation} semantic={source.automatic.snapshot?.semantic ?? null}
+            guidance={null} notice={source.automatic.snapshot ? undefined : '사고를 불러오는 중입니다…'}
+            focusOnOpen={focusSource} onClose={() => setSource(null)} />
         ) : source ? (
           <IncidentSourcePanel key={source.interactionId} source={source} focusOnOpen={focusSource} onClose={() => setSource(null)} />
         ) : null}

@@ -23,6 +23,16 @@ interface ReadOnlyQueryExecutor {
         observe: (FusekiCall) -> Unit,
     ): QueryExecutionReport = execute(queryId, parameters, pageRequest)
 
+    fun execute(
+        queryId: String,
+        parameters: Map<String, String>,
+        pageRequest: QueryPageRequest?,
+        namedGraphs: List<String>,
+        observe: (FusekiCall) -> Unit,
+    ): QueryExecutionReport {
+        require(namedGraphs.isEmpty()) { "Query executor does not support a scoped dataset." }
+        return execute(queryId, parameters, pageRequest, observe)
+    }
 }
 
 data class QueryPageRequest(

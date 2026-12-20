@@ -16,6 +16,7 @@ import com.dcai.semanticservice.query.QueryContractRegistry
 import com.dcai.semanticservice.query.QueryResultShaper
 import java.nio.file.Path
 import com.dcai.semanticservice.simulation.UpsIngestionSimulation
+import com.dcai.semanticservice.simulation.SharedUpsRevisions
 
 object PrivateSemanticEndpointComposition {
     fun createServer(
@@ -25,6 +26,7 @@ object PrivateSemanticEndpointComposition {
         graphStoreConfig: FusekiGraphStoreConfig = FusekiGraphStoreConfig.fromEnvironment(),
         log: (String) -> Unit = ::println,
         upsSimulation: UpsIngestionSimulation? = null,
+        sharedUpsRevisions: SharedUpsRevisions? = null,
     ): PrivateSemanticQueryEndpointServer {
         val manifest = ApprovedQueryCatalog(repoRoot).load()
         val registry = QueryContractRegistry.fromManifest(manifest, requireCompleteManifest = true)
@@ -59,7 +61,9 @@ object PrivateSemanticEndpointComposition {
                 ),
             ),
         )
-        return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint.takeIf { upsSimulation == null },
-            aiGovernanceEndpoint.takeIf { upsSimulation == null }, config, FusekiReadiness(fusekiConfig)::status, log, upsSimulation)
+        val legacyWrites = upsSimulation == null && sharedUpsRevisions == null
+        val readiness = sharedUpsRevisions?.let { it::ready } ?: FusekiReadiness(fusekiConfig)::status
+        return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint.takeIf { legacyWrites },
+            aiGovernanceEndpoint.takeIf { legacyWrites }, config, readiness, log, upsSimulation, sharedUpsRevisions)
     }
 }

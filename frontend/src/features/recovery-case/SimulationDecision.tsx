@@ -26,7 +26,8 @@ export function SimulationDecision({ review, onEvidence }: { review: SimulationR
     <section aria-label="Ingested recovery decision">
       <p><strong>{simulationHeadline(review)}</strong></p>
       {review.validationSource.status !== 'CURRENT' ? <p>시설 검증 원천 연결이 중단됐습니다. <strong>Last successful sync</strong> · {review.validationSource.lastSuccessAt}</p> : null}
-      <p className="runbook-record">As of · {review.asOf}</p>
+      <p className="runbook-record">{review.completed ? 'Scenario snapshot' : 'As of'} · {review.asOf}</p>
+      {review.sharedRevision ? <p className="runbook-record">Revision · {review.revision}</p> : null}
       {review.approvalId ? <div><strong>Approval</strong> · {cite(review.approvalId)}</div> : null}
       <dl className="recovery-source-facts">
         {review.gates.map((gate) => (

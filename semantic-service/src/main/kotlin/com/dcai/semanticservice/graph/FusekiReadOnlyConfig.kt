@@ -3,6 +3,7 @@ package com.dcai.semanticservice.graph
 data class FusekiReadOnlyConfig(
     val datasetUrl: String = DEFAULT_DATASET_URL,
     val queryEndpointUrl: String = "$datasetUrl/query",
+    val credentials: FusekiCredentials? = null,
 ) {
     init {
         require(datasetUrl.isNotBlank()) { "datasetUrl must not be blank" }

@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { useEffect, type MouseEvent } from 'react'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
@@ -7,15 +7,19 @@ import type { RecoverySource } from './RecoverySourcePanel'
 
 type OpenSource = (event: MouseEvent<HTMLButtonElement>, source: RecoverySource) => void
 
-export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpen }: {
+export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpen, onCaseSnapshot }: {
   incidentId: string
   interactionId: string
   topic: 'recovery' | 'elapsed' | 'delay' | 'readiness'
   onOpen: OpenSource
+  onCaseSnapshot: (interactionId: string, snapshot: CaseSnapshot) => void
 }) {
   const { detail, simulation, semantic, loading, error, failure, resourceFailures, refresh } = useRecoveryCase(incidentId, 'evidence', interactionId)
   const resourceFailure = topic === 'readiness' ? resourceFailures.evidence
     : topic === 'elapsed' ? resourceFailures.timeline : resourceFailures.evidence ?? resourceFailures.timeline
+  useEffect(() => {
+    if (!loading) onCaseSnapshot(interactionId, { detail: error || resourceFailure ? null : detail, simulation, semantic })
+  }, [detail, error, interactionId, loading, onCaseSnapshot, resourceFailure, semantic, simulation])
   if (loading) return <p role="status">{incidentId}의 복구 기록을 확인하고 있습니다…</p>
   if (!detail || error || resourceFailure) return (
     <RecoveryRequestFailure message={topic === 'readiness' ? '현재 복구 가능 여부를 확인할 수 없습니다.' : `${incidentId}의 복구 기록을 조회할 수 없습니다.`} failure={failure ?? resourceFailure} interactionId={interactionId} retry={refresh} />
@@ -23,6 +27,7 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpe
   if (simulation && (topic === 'readiness' || topic === 'recovery')) {
     return <SimulationDecision review={simulation} onEvidence={(record, event) => onOpen(event, { kind: 'simulation-evidence', record })} />
   }
+  const openCitation: OpenSource = (event, source) => onOpen(event, { ...source, revision: simulation?.sharedRevision ? simulation.revision : undefined })
   if (topic === 'readiness') {
     if (!semantic?.incidentEvidence?.found) return <RecoveryRequestFailure message="현재 복구 가능 여부를 확인할 수 없습니다." interactionId={interactionId} retry={refresh} />
     return <RecoveryReadiness detail={detail} onOpen={onOpen} />
@@ -31,7 +36,7 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpe
   const stage = detail.request.current_stage
   const workflow = detail.timeline.findLast((event) => event.event_type === 'WORKFLOW_STAGE' && event.stage === stage)
   const evidenceAvailable = semantic?.incidentEvidence?.found === true
-  const workflowLink = workflow ? <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'workflow', incidentId, id: workflow.event_id })}>{workflow.event_id} · {koreanValue(workflow.event_status)}</button> : null
+  const workflowLink = workflow ? <button className="chat-citation" type="button" onClick={(event) => openCitation(event, { kind: 'workflow', incidentId, id: workflow.event_id })}>{workflow.event_id} · {koreanValue(workflow.event_status)}</button> : null
 
   if (topic !== 'recovery') {
     const duration = workflow?.timing?.duration_hours
@@ -48,7 +53,7 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpe
             {policy ? (
               <p>런북 기준 시간은 <strong>{koreanHours(policy.thresholdHours)}</strong> · <button className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'runbook', ...policy.citation })}>{policy.citation.documentId} v{policy.citation.version} §{policy.citation.sectionId}</button></p>
             ) : threshold == null ? <p>이 워크플로 단계의 기준 시간은 기록돼 있지 않습니다.</p> : <p>워크플로에 기록된 단계 기준은 <strong>{koreanHours(threshold)}</strong>.</p>}
-            <DelayEvidence detail={detail} workflowId={workflow?.event_id} hasThreshold={policy != null || threshold != null} evidenceLoaded={semantic?.incidentEvidence != null} onOpen={onOpen} />
+            <DelayEvidence detail={detail} workflowId={workflow?.event_id} hasThreshold={policy != null || threshold != null} evidenceLoaded={semantic?.incidentEvidence != null} onOpen={openCitation} />
           </>
         ) : null}
         {workflowLink}
@@ -85,6 +90,8 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, onOpe
     </>
   )
 }
+
+export type CaseSnapshot = Pick<ReturnType<typeof useRecoveryCase>, 'detail' | 'simulation' | 'semantic'>
 
 function RecoveryReadiness({ detail, onOpen }: { detail: RequestDetail; onOpen: OpenSource }) {
   const incidentId = detail.request.incident_id

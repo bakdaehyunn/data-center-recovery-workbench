@@ -6,6 +6,7 @@ import com.dcai.semanticservice.api.PrivateSemanticEndpointComposition
 import java.nio.file.Path
 import com.dcai.semanticservice.graph.FusekiReadOnlyConfig
 import com.dcai.semanticservice.simulation.UpsIngestionSimulation
+import com.dcai.semanticservice.simulation.SharedUpsRevisions
 
 object PrivateSemanticEndpointLauncher {
     fun serve(
@@ -15,12 +16,16 @@ object PrivateSemanticEndpointLauncher {
         require(options.servePrivateQueryEndpoint) {
             "Private endpoint launcher requires --serve-private-query-endpoint"
         }
-        val simulation = UpsIngestionSimulation.fromEnvironment(repoRoot)
+        val environment = System.getenv()
+        val simulation = UpsIngestionSimulation.fromEnvironment(repoRoot, environment)
+        val sharedReaderConfig = if (environment["DCAI_UPS_SIMULATION_ROLE"] == "reader")
+            UpsIngestionSimulation.datasetConfig(environment) else null
         val server = PrivateSemanticEndpointComposition
             .createServer(
                 repoRoot = repoRoot,
-                fusekiConfig = simulation?.second ?: FusekiReadOnlyConfig.fromEnvironment(),
+                fusekiConfig = simulation?.second ?: sharedReaderConfig ?: FusekiReadOnlyConfig.fromEnvironment(),
                 upsSimulation = simulation?.first,
+                sharedUpsRevisions = sharedReaderConfig?.let(::SharedUpsRevisions) ?: simulation?.first?.shared,
                 config = PrivateSemanticQueryEndpointServerConfig(
                     host = options.privateEndpointHost,
                     port = options.privateEndpointPort,

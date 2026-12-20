@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openRecoveryCase } from './recoveryCaseRepository'
+import { SimulationRevisionChanged } from '../../semanticSimulationClient'
 
 const INCIDENT_ID = 'INC-TEST-1'
 
@@ -60,6 +61,36 @@ describe('recovery case resource loading', () => {
     expect(outcomes.map((outcome) => outcome.status === 'rejected' ? outcome.kind : null)).toEqual([
       'timeline', 'evidence', 'impact', 'actions', 'ai', 'playback', 'topology',
     ])
+  })
+
+  it('pins every request to the opening revision and detects a newer current decision', async () => {
+    const requests: { queryId: string; signal?: AbortSignal | null }[] = []
+    const semantic = semanticFetch(requests)
+    const pins: (string | null)[] = []
+    let current = 'ups-first'
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const requested = new Headers(init?.headers).get('X-Simulation-Revision')
+      if (String(input).endsWith('/semantic/ups-simulation')) {
+        const revision = requested ?? current
+        return new Response(JSON.stringify({ incidentId: 'INC-001', revision, gates: [], evidence: [] }), {
+          headers: { 'X-Simulation-Revision': revision },
+        })
+      }
+      pins.push(requested)
+      const response = await semantic(input, init)
+      return new Response((await response.text()).replaceAll(INCIDENT_ID, 'INC-001'), {
+        headers: { 'X-Simulation-Revision': requested ?? current },
+      })
+    }))
+
+    const session = await openRecoveryCase('INC-001', undefined, 'evidence')
+    current = 'ups-next'
+    await session.loadResources()
+    await expect(session.loadSimulation()).rejects.toBeInstanceOf(SimulationRevisionChanged)
+    expect(pins).toEqual(Array(4).fill('ups-first'))
+
+    const historical = await openRecoveryCase('INC-001', undefined, 'evidence', undefined, 'ups-first')
+    await expect(historical.loadSimulation()).resolves.toMatchObject({ revision: 'ups-first', sharedRevision: true })
   })
 })
 

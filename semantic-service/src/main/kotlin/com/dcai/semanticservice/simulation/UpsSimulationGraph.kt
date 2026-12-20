@@ -30,12 +30,10 @@ import java.util.concurrent.TimeUnit
 internal class UpsSimulationGraph(
     repoRoot: Path,
     private val base: SourceExtractBatch,
-    store: NamedGraphStore,
+    private val store: NamedGraphStore,
     config: FusekiReadOnlyConfig,
 ) {
     private val graphWriter = ManagedGraphWriteCoordinator(store)
-    private val sourceGraphs = ProductionGraphUris.forRelease(RELEASE)
-    private val reasoningGraphs = ReasoningOutputGraphUris.forRun(RELEASE)
     private val mapper = SourceExtractRdfMapper()
     private val sourceGate = ProductionGraphValidationGate(repoRoot)
     private val reasoningBuilder = ReasoningModelBuilder()
@@ -43,6 +41,8 @@ internal class UpsSimulationGraph(
     private val transport = FusekiQueryTransport(config)
 
     fun verifyDataset(resuming: Boolean) {
+        val sourceGraphs = ProductionGraphUris.forRelease(RELEASE)
+        val reasoningGraphs = ReasoningOutputGraphUris.forRun(RELEASE)
         val ownGraphs = listOf(sourceGraphs.sourceGraphUri, sourceGraphs.canonicalGraphUri, sourceGraphs.provenanceGraphUri,
             reasoningGraphs.auditGraphUri, reasoningGraphs.reasoningGraphUri)
         val graphs = ownGraphs.joinToString(", ") { "<$it>" }
@@ -53,13 +53,16 @@ internal class UpsSimulationGraph(
         }
     }
 
-    fun publish(deliveries: List<UpsDelivery>, received: Instant, review: RecoveryReview, stale: Boolean) {
+    fun publish(deliveries: List<UpsDelivery>, received: Instant, review: RecoveryReview, stale: Boolean, revision: String? = null) {
+        val release = revision ?: RELEASE
+        val sourceGraphs = ProductionGraphUris.forRelease(release)
+        val reasoningGraphs = ReasoningOutputGraphUris.forRun(release)
         val events = deliveries.map { it.event }
         val evidence = deliveries.filterNot { it.event is RecoveryEvent.Opened }.map { it.toSourceRecord() }
         val operationallyClear = events.filterIsInstance<RecoveryEvent.OperationsCheck>().lastOrNull()?.openConditions?.isEmpty() == true
         val workflowObserved = events.any { it is RecoveryEvent.Validation }
         val batch = base.copy(
-            batchId = RELEASE,
+            batchId = release,
             importedAt = received,
             evidence = evidence,
             workflowEvents = base.workflowEvents.map { record ->
@@ -81,7 +84,7 @@ internal class UpsSimulationGraph(
         currentIds.forEach { id ->
             current.removeAll(current.createResource("urn:dcai:evidence:$id"), null, null)
         }
-        val reasoning = reasoningBuilder.build(ReasoningInput(RELEASE, received, current, mapping.provenanceModel))
+        val reasoning = reasoningBuilder.build(ReasoningInput(release, received, current, mapping.provenanceModel))
         // Expose the same decision to the existing queue/detail query contracts.
         val status = when {
             stale -> "needs verification; latest validation source state is unavailable"
@@ -99,8 +102,16 @@ internal class UpsSimulationGraph(
         val reasoningChecked = reasoningGate.validate(reasoning.auditModel)
         check(reasoningChecked.conforms) { reasoningChecked.errors.joinToString("; ") }
         val graphs = sourceGraphs.models(mapping) + reasoningGraphs.models(reasoning)
-        val published = graphWriter.replaceAll(graphs, graphWriter.snapshot(graphs.keys), "UPS publish failed", "UPS rollback failed")
-        check(published.succeeded) { published.errors.joinToString("; ") }
+        if (revision == null) {
+            val published = graphWriter.replaceAll(graphs, graphWriter.snapshot(graphs.keys), "UPS publish failed", "UPS rollback failed")
+            check(published.succeeded) { published.errors.joinToString("; ") }
+        } else {
+            graphs.forEach { (uri, model) -> store.replaceNamedGraph(uri, model) }
+            graphs.forEach { (uri, model) ->
+                val staged = store.readNamedGraph(uri)
+                check(staged.exists && staged.model.isIsomorphicWith(model)) { "Staged graph verification failed for $uri" }
+            }
+        }
     }
 
     private fun supersededEvidence(events: List<RecoveryEvent>): List<String> = buildList {

@@ -1,5 +1,6 @@
 import { semanticQueryCatalog } from '../../semanticQueryCatalog'
-import { postSemanticQuery, type SemanticQueryOptions } from '../../semanticQueryClient'
+import { postSemanticQuery, SemanticRequestError, type SemanticQueryOptions } from '../../semanticQueryClient'
+import { pinSimulation } from '../../semanticSimulationClient'
 import type { FilterMetadata, FilterOption, FollowUpItem, Overview, RecoveryQueueSnapshot } from './recoveryQueueModel'
 
 type SemanticDashboardOverviewRecord = {
@@ -111,11 +112,20 @@ export async function fetchFilterMetadata(): Promise<FilterMetadata> {
 }
 
 export async function fetchFollowUpRecords(options: SemanticQueryOptions = {}) {
-  const [queueRecords, detailRecords] = await Promise.all([
-    postSemanticQuery<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList, {}, options),
-    postSemanticQuery<SemanticFollowUpDetailRecord>(semanticQueryCatalog.followUpDetail, {}, options),
-  ])
-  return { queueRecords, detailRecords, followUps: buildFollowUps(queueRecords, detailRecords) }
+  const load = async () => {
+    const revision = await pinSimulation(options.signal)
+    const [queueRecords, detailRecords] = await Promise.all([
+      postSemanticQuery<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList, {}, { ...options, revision }),
+      postSemanticQuery<SemanticFollowUpDetailRecord>(semanticQueryCatalog.followUpDetail, {}, { ...options, revision }),
+    ])
+    return { followUps: buildFollowUps(queueRecords, detailRecords), revision }
+  }
+  try {
+    return await load()
+  } catch (error) {
+    if (error instanceof SemanticRequestError && error.status === 409 && !options.signal?.aborted) return load()
+    throw error
+  }
 }
 
 async function fetchFollowUpReadModel(): Promise<{ overviewRecord?: SemanticDashboardOverviewRecord; followUps: FollowUpItem[] }> {

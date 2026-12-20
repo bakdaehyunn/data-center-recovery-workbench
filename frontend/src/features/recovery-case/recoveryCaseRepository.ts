@@ -1,6 +1,7 @@
 import { loadSimulationReview } from './simulationReview'
+import { pinSimulation, SimulationRevisionChanged } from '../../semanticSimulationClient'
 import { semanticQueryCatalog } from '../../semanticQueryCatalog'
-import { postSemanticQuery } from '../../semanticQueryClient'
+import { postSemanticQuery, SemanticRequestError } from '../../semanticQueryClient'
 import {
   buildFollowUps,
   type SemanticFollowUpDetailRecord,
@@ -52,10 +53,15 @@ import {
 
 export type RecoveryCaseScope = 'full' | 'evidence'
 
-export async function openRecoveryCase(infrastructureRequestId: string, signal?: AbortSignal, scope: RecoveryCaseScope = 'full', interactionId?: string): Promise<RecoveryCaseSession> {
+export async function openRecoveryCase(infrastructureRequestId: string, signal?: AbortSignal, scope: RecoveryCaseScope = 'full', interactionId?: string, historicalRevision?: string): Promise<RecoveryCaseSession> {
   const revisions = new Set<string>()
+  const revision = infrastructureRequestId === 'INC-001' ? await pinSimulation(signal, historicalRevision) : undefined
   const query = <T,>(queryId: Parameters<typeof postSemanticQuery<T>>[0], parameters: Record<string, string> = {}) => (
-    postSemanticQuery<T>(queryId, parameters, { signal, interactionId, observeRevision: (revision) => revisions.add(revision) })
+    postSemanticQuery<T>(queryId, parameters, { signal, interactionId, revision, observeRevision: (observed) => revisions.add(observed) })
+      .catch((reason: unknown) => {
+        if (revision && reason instanceof SemanticRequestError && reason.status === 409) throw new SimulationRevisionChanged()
+        throw reason
+      })
   )
   const [queueRecords, detailRecords] = await Promise.all([
     query<SemanticFollowUpQueueRecord>(semanticQueryCatalog.followUpQueueList),
@@ -148,12 +154,16 @@ export async function openRecoveryCase(infrastructureRequestId: string, signal?:
   let resourceLoad: Promise<RecoveryCaseResourceOutcome[]> | undefined
   return {
     core: buildRequestDetail(request, detailRecord),
-    loadSimulation: () => infrastructureRequestId === 'INC-001' ? loadSimulationReview(revisions, signal) : Promise.resolve(null),
+    loadSimulation: () => {
+      if (revision && (revisions.size !== 1 || !revisions.has(revision))) throw new SimulationRevisionChanged()
+      return infrastructureRequestId === 'INC-001' ? loadSimulationReview(revisions, signal, historicalRevision) : Promise.resolve(null)
+    },
     loadResources: () => {
       resourceLoad ??= Promise.all(loaders.map(async ({ kind, load }): Promise<RecoveryCaseResourceOutcome> => {
         try {
           return { status: 'fulfilled', resource: await load() }
         } catch (reason) {
+          if (reason instanceof SimulationRevisionChanged) throw reason
           return { status: 'rejected', kind, reason }
         }
       }))

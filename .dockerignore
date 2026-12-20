@@ -1,0 +1,8 @@
+.git
+.agent
+**/.gradle
+**/.kotlin
+**/build
+**/node_modules
+**/dist
+.env

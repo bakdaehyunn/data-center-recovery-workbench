@@ -6,7 +6,8 @@ import type {
   RequestDetail,
   RequestSemanticContext,
 } from './recoveryCaseModel'
-import { simulationHeadline, SimulationRevisionChanged, type SimulationReview } from './simulationReview'
+import { simulationHeadline, type SimulationReview } from './simulationReview'
+import { SimulationRevisionChanged } from '../../semanticSimulationClient'
 import { openRecoveryCase, type RecoveryCaseScope } from './recoveryCaseRepository'
 
 function resourceLabel(kind: RecoveryCaseResource['kind']): string {
@@ -21,7 +22,7 @@ function resourceLabel(kind: RecoveryCaseResource['kind']): string {
   } as const)[kind]
 }
 
-export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryCaseScope = 'full', interactionId?: string) {
+export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryCaseScope = 'full', interactionId?: string, historicalRevision?: string) {
   const [simulation, setSimulation] = useState<SimulationReview | null>(null)
   const [detail, setDetail] = useState<RequestDetail | null>(null)
   const [semantic, setSemantic] = useState<Partial<RequestSemanticContext> | null>(null)
@@ -51,13 +52,13 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
       setSimulation(null)
       try {
         const readCase = async () => {
-          const session = await openRecoveryCase(incidentId, controller.signal, scope, interactionId)
+          const session = await openRecoveryCase(incidentId, controller.signal, scope, interactionId, historicalRevision)
           const outcomes = await session.loadResources()
           const review = await session.loadSimulation()
           return { session, outcomes, review }
         }
         const { session, outcomes, review } = await readCase().catch((reason: unknown) => {
-          if (reason instanceof SimulationRevisionChanged && !controller.signal.aborted) return readCase()
+          if (reason instanceof SimulationRevisionChanged && !historicalRevision && !controller.signal.aborted) return readCase()
           throw reason
         })
         if (!cancelled) {
@@ -116,7 +117,7 @@ export function useRecoveryCase(incidentId: string | undefined, scope: RecoveryC
       cancelled = true
       controller.abort()
     }
-  }, [incidentId, interactionId, reloadKey, scope])
+  }, [incidentId, interactionId, reloadKey, scope, historicalRevision])
 
   const selectedDependencies = useMemo(() => {
     if (!detail) return []

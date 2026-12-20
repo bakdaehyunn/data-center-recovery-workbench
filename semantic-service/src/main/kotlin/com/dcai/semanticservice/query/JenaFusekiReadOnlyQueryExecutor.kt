@@ -47,9 +47,17 @@ class JenaFusekiReadOnlyQueryExecutor(
         parameters: Map<String, String>,
         pageRequest: QueryPageRequest?,
         observe: (FusekiCall) -> Unit,
+    ): QueryExecutionReport = execute(queryId, parameters, pageRequest, emptyList(), observe)
+
+    override fun execute(
+        queryId: String,
+        parameters: Map<String, String>,
+        pageRequest: QueryPageRequest?,
+        namedGraphs: List<String>,
+        observe: (FusekiCall) -> Unit,
     ): QueryExecutionReport {
         val contract = registry.require(queryId)
-        val budget = QueryBudget(transport, observe)
+        val budget = QueryBudget(transport, namedGraphs, observe)
         val definition = contract.definition
         return when (definition.mode) {
             QueryMode.SELECT -> executeSelect(contract, parameters, pageRequest, budget)
@@ -218,6 +226,7 @@ class JenaFusekiReadOnlyQueryExecutor(
 
     private class QueryBudget(
         private val transport: FusekiQueryTransport,
+        private val namedGraphs: List<String>,
         private val observe: (FusekiCall) -> Unit,
     ) {
         private val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
@@ -236,7 +245,7 @@ class JenaFusekiReadOnlyQueryExecutor(
             val started = System.nanoTime()
             var failure: FusekiFailureKind? = null
             try {
-                val bytes = transport.read(sparql, deadline - System.nanoTime())
+                val bytes = transport.read(sparql, deadline - System.nanoTime(), namedGraphs)
                 val result = try {
                     parse(bytes.inputStream())
                 } catch (_: RuntimeException) {

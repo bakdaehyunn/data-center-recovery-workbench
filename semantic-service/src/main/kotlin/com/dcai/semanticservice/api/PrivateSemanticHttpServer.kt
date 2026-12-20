@@ -4,6 +4,7 @@ import com.dcai.semanticservice.response.SemanticErrorCode
 import com.dcai.semanticservice.response.SemanticResponseSerializer
 import com.dcai.semanticservice.replay.RecoveryReviewReplay
 import com.dcai.semanticservice.simulation.UpsIngestionSimulation
+import com.dcai.semanticservice.simulation.SharedUpsRevisions
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -25,12 +26,15 @@ class PrivateSemanticQueryEndpointServer(
     private val readiness: () -> String = { "readiness_check_unconfigured" },
     private val log: (String) -> Unit = ::println,
     private val upsSimulation: UpsIngestionSimulation? = null,
+    private val sharedUpsRevisions: SharedUpsRevisions? = null,
 ) : AutoCloseable {
     private val server: HttpServer = HttpServer.create(InetSocketAddress(config.host, config.port), 0)
 
     private val workers = Executors.newFixedThreadPool(8)
     private val simulationWorker = upsSimulation?.takeIf { it.automatic }?.let { Executors.newSingleThreadScheduledExecutor() }
+    private val maintenanceWorker = upsSimulation?.shared?.let { Executors.newSingleThreadScheduledExecutor() }
     private val graphAccess = ReentrantReadWriteLock(true)
+    private val instance = System.getenv("HOSTNAME") ?: "local"
 
     val address: InetSocketAddress
         get() = server.address
@@ -43,7 +47,6 @@ class PrivateSemanticQueryEndpointServer(
                 close()
                 throw failure
             }
-            server.createContext("/semantic/ups-simulation") { exchange -> handleSimulation(exchange, simulation) }
             val start = System.nanoTime()
             val first = simulation.currentSecond()
             simulationWorker?.scheduleWithFixedDelay({
@@ -52,6 +55,15 @@ class PrivateSemanticQueryEndpointServer(
                         .onFailure { log("UPS simulation could not publish the next revision: ${it.message}") }
                 }
             }, 1, 1, TimeUnit.SECONDS)
+            maintenanceWorker?.scheduleWithFixedDelay({
+                graphAccess.write {
+                    runCatching { simulation.maintain() }
+                        .onFailure { log("UPS simulation maintenance failed: ${it.message}") }
+                }
+            }, 5, 5, TimeUnit.SECONDS)
+        }
+        if (upsSimulation != null || sharedUpsRevisions != null) {
+            server.createContext("/semantic/ups-simulation", ::handleSimulation)
         }
         server.createContext("/health/live") { exchange -> handleHealth(exchange, "/health/live") { "live" } }
         server.createContext("/health/ready") { exchange -> handleHealth(exchange, "/health/ready", readiness) }
@@ -71,25 +83,37 @@ class PrivateSemanticQueryEndpointServer(
 
     override fun close() {
         simulationWorker?.shutdownNow()
-        server.stop(0)
+        maintenanceWorker?.shutdownNow()
+        server.stop(if (sharedUpsRevisions == null) 0 else 10)
         workers.shutdownNow()
         graphAccess.write { upsSimulation?.close() }
     }
 
-    private fun handleSimulation(exchange: HttpExchange, simulation: UpsIngestionSimulation) {
+    private fun handleSimulation(exchange: HttpExchange) {
         exchange.use {
             exchange.responseHeaders.set("Cache-Control", "no-store")
+            val simulation = upsSimulation
             val path = exchange.requestURI.path
+            setSimulationHeaders(exchange)
+            if (path == "/semantic/ups-simulation" && exchange.requestMethod == "OPTIONS") {
+                exchange.sendResponseHeaders(204, -1)
+                return
+            }
             val response = when {
                 path == "/semantic/ups-simulation" && exchange.requestMethod == "GET" -> {
-                    exchange.responseHeaders.set("Access-Control-Allow-Origin", config.corsAllowOrigin)
-                    graphAccess.read {
-                        if (simulation.available) PrivateSemanticQueryResponse(200, simulation.payload().filterValues { it != null }.mapValues { it.value!! })
+                    if (sharedUpsRevisions != null) withSharedRevision(exchange) { current ->
+                        PrivateSemanticQueryResponse(200, current.payload.mapNotNull { (key, value) ->
+                            value?.let { key to it }
+                        }.toMap())
+                    } else graphAccess.read {
+                        if (simulation?.available == true) PrivateSemanticQueryResponse(200, simulation.payload().mapNotNull { (key, value) ->
+                            value?.let { key to it }
+                        }.toMap())
                         else simulationUnavailable()
                     }
                 }
                 path == "/semantic/ups-simulation/advance" && exchange.requestMethod == "POST" &&
-                    !simulation.automatic && exchange.requestHeaders.getFirst("X-UPS-Simulation-Control") == "advance" -> graphAccess.write {
+                    simulation != null && !simulation.automatic && exchange.requestHeaders.getFirst("X-UPS-Simulation-Control") == "advance" -> graphAccess.write {
                     runCatching { PrivateSemanticQueryResponse(200, mapOf("advanced" to simulation.advance(), "revision" to simulation.revision.orEmpty())) }
                         .getOrElse {
                             log("UPS simulation publication failed: ${it.message}")
@@ -100,6 +124,30 @@ class PrivateSemanticQueryEndpointServer(
             }
             writeResponse(exchange, response)
         }
+    }
+
+    private fun setSimulationHeaders(exchange: HttpExchange) {
+        exchange.responseHeaders.set("Access-Control-Allow-Origin", config.corsAllowOrigin)
+        exchange.responseHeaders.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        exchange.responseHeaders.set("Access-Control-Allow-Headers", "Content-Type, X-Interaction-Id, X-Simulation-Revision")
+        exchange.responseHeaders.set("Access-Control-Expose-Headers", "X-Request-Id, X-Simulation-Revision, X-API-Instance")
+    }
+
+    private fun withSharedRevision(
+        exchange: HttpExchange,
+        block: (SharedUpsRevisions.Revision) -> PrivateSemanticQueryResponse,
+    ): PrivateSemanticQueryResponse {
+        val pin = exchange.requestHeaders.getFirst("X-Simulation-Revision")
+        val revision = runCatching { checkNotNull(sharedUpsRevisions).resolve(pin) }.getOrElse {
+            return simulationUnavailable()
+        }
+        if (revision == null) return if (pin == null) simulationUnavailable() else PrivateSemanticQueryResponse(
+            409, mapOf("status" to "simulation_revision_unavailable"), errorKind = "simulation_revision_unavailable",
+        )
+        exchange.responseHeaders.set("X-Simulation-Revision", revision.id)
+        exchange.responseHeaders.set("X-API-Instance", instance)
+        exchange.responseHeaders.set("Cache-Control", "no-store")
+        return block(revision)
     }
 
     private fun simulationUnavailable() = PrivateSemanticQueryResponse(
@@ -150,6 +198,7 @@ class PrivateSemanticQueryEndpointServer(
         exchange.responseHeaders.set("Access-Control-Allow-Headers", "Content-Type, X-Interaction-Id")
         exchange.responseHeaders.set("Access-Control-Expose-Headers",
             if (upsSimulation == null) "X-Request-Id" else "X-Request-Id, X-Simulation-Revision")
+        if (sharedUpsRevisions != null) setSimulationHeaders(exchange)
         if (exchange.requestMethod == "OPTIONS") {
             exchange.sendResponseHeaders(204, -1)
             exchange.close()
@@ -179,7 +228,9 @@ class PrivateSemanticQueryEndpointServer(
                         )))
                     },
                 )
-                graphAccess.read {
+                if (sharedUpsRevisions != null) withSharedRevision(exchange) { revision ->
+                    endpoint.handle(request.copy(namedGraphs = revision.graphs))
+                } else graphAccess.read {
                     upsSimulation?.revision?.let { exchange.responseHeaders.set("X-Simulation-Revision", it) }
                     if (upsSimulation?.available == false) simulationUnavailable() else endpoint.handle(request)
                 }
@@ -204,6 +255,7 @@ class PrivateSemanticQueryEndpointServer(
                 "queryId" to response?.queryId, "status" to response?.statusCode,
                 "durationMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 "dependencyCalls" to dependencyCalls,
+                "instance" to instance, "revision" to exchange.responseHeaders.getFirst("X-Simulation-Revision"),
                 "errorKind" to if (disconnected) "client_disconnected" else response?.errorKind,
             )))
         }

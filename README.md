@@ -145,4 +145,5 @@ docker run --rm \
 - [시스템 설계](docs/01_architecture.md) · 현재 구성과 다음 수집 시뮬레이션의 기준
 - [API 계약](docs/04_api.md) · 실제 HTTP 경로와 쿼리 경계
 - [검증과 운영 진단](docs/06_verification_plan.md) · 테스트 방법, 장애 재현, 로컬 부하 기준선
+- [Kubernetes 시험](docs/06_verification_plan.md#공유-리비전과-kubernetes) · 두 조회 API의 리비전 일관성과 Pod 교체 측정
 - [구현 근거](docs/capability_truth_ledger.md) · 기능별 코드와 검증 자료

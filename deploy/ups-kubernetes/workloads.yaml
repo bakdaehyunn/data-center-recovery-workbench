@@ -1,0 +1,213 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dcai-ups-revisions
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ups-fuseki
+spec:
+  selector:
+    app: ups-fuseki
+  ports:
+    - port: 3030
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ups-fuseki
+spec:
+  serviceName: ups-fuseki
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ups-fuseki
+  template:
+    metadata:
+      labels:
+        app: ups-fuseki
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fuseki
+          image: atomgraph/fuseki@sha256:e6ab0e26d4ef78d79ccae9232004b292c72b785fcb26061e644418786fef35b5
+          args: ["--conf=/etc/ups/fuseki.ttl", "--passwd=/etc/ups-auth/users", "--auth=basic"]
+          env:
+            - name: JAVA_OPTIONS
+              value: "-Xms128m -Xmx768m"
+          ports:
+            - containerPort: 3030
+          readinessProbe:
+            httpGet:
+              path: /$/ping
+              port: 3030
+            periodSeconds: 2
+          volumeMounts:
+            - name: database
+              mountPath: /fuseki/databases
+            - name: config
+              mountPath: /etc/ups
+              readOnly: true
+            - name: auth
+              mountPath: /etc/ups-auth
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: ups-fuseki-config
+        - name: auth
+          secret:
+            secretName: ups-fuseki-users
+  volumeClaimTemplates:
+    - metadata:
+        name: database
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ups-writer
+spec:
+  clusterIP: None
+  selector:
+    app: ups-writer
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ups-writer
+spec:
+  replicas: 1
+  serviceName: ups-writer
+  selector:
+    matchLabels:
+      app: ups-writer
+  template:
+    metadata:
+      labels:
+        app: ups-writer
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 25
+      containers:
+        - name: writer
+          image: dcai-ups-semantic:local
+          imagePullPolicy: Never
+          env:
+            - name: DCAI_UPS_SIMULATION_ROLE
+              value: writer
+            - name: DCAI_UPS_SIMULATION
+              value: normal
+            - name: DCAI_UPS_SIMULATION_MODE
+              value: manual
+            - name: DCAI_UPS_SIMULATION_DATASET_URL
+              value: http://ups-fuseki:3030/ups-ingest-simulation
+            - name: DCAI_UPS_SIMULATION_STATE_DIR
+              value: /simulation-state
+            - name: DCAI_UPS_FUSEKI_USER
+              value: writer
+            - name: DCAI_UPS_FUSEKI_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ups-fuseki-writer
+                  key: password
+          startupProbe:
+            exec:
+              command:
+                - bash
+                - -ec
+                - "exec 3<>/dev/tcp/127.0.0.1/18080"
+            failureThreshold: 40
+            periodSeconds: 2
+          readinessProbe:
+            exec:
+              command:
+                - bash
+                - -ec
+                - |
+                  exec 3<>/dev/tcp/127.0.0.1/18080
+                  printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3
+                  read -r protocol status reason <&3
+                  test "$status" = 200
+            periodSeconds: 2
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: state
+              mountPath: /simulation-state
+      volumes:
+        - name: state
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ups-api
+spec:
+  selector:
+    app: ups-api
+  ports:
+    - port: 18081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ups-api
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: ups-api
+  template:
+    metadata:
+      labels:
+        app: ups-api
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 25
+      initContainers:
+        - name: loopback-proxy
+          image: alpine/socat@sha256:2b6b49e9000105672bf70648f8642801791374a24f549d30bed3c3115c13d24c
+          restartPolicy: Always
+          args: ["TCP-LISTEN:18081,fork,reuseaddr", "TCP:127.0.0.1:18080"]
+      containers:
+        - name: api
+          image: dcai-ups-semantic:local
+          imagePullPolicy: Never
+          env:
+            - name: DCAI_UPS_SIMULATION_ROLE
+              value: reader
+            - name: DCAI_UPS_SIMULATION_DATASET_URL
+              value: http://ups-fuseki:3030/ups-ingest-simulation
+            - name: DCAI_UPS_FUSEKI_USER
+              value: reader
+            - name: DCAI_UPS_FUSEKI_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ups-fuseki-reader
+                  key: password
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 18081
+            timeoutSeconds: 3
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 18081
+            periodSeconds: 5
+            failureThreshold: 3

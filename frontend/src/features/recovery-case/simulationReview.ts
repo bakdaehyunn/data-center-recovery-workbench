@@ -1,4 +1,4 @@
-import { SEMANTIC_API_BASE_URL } from '../../semanticRuntimeConfig'
+import { readSimulation, SimulationRevisionChanged } from '../../semanticSimulationClient'
 
 export type SimulationEvidence = {
   id: string
@@ -17,6 +17,8 @@ export type SimulationReview = {
   revision: string
   incidentId: string
   asOf: string
+  completed?: boolean
+  sharedRevision?: boolean
   status: 'BLOCKED' | 'NEEDS_REVIEW' | 'READY_FOR_REVIEW' | 'UNKNOWN'
   approvalId?: string
   validationSource: { status: 'CURRENT' | 'DISCONNECTED' | 'STALE'; lastSuccessAt: string }
@@ -25,23 +27,17 @@ export type SimulationReview = {
   evidence: SimulationEvidence[]
 }
 
-export class SimulationRevisionChanged extends Error {
-  constructor() {
-    super('사고 기록이 갱신됐습니다. 같은 시점의 근거를 다시 조회하세요.')
-  }
-}
-
-export async function loadSimulationReview(revisions: ReadonlySet<string>, signal?: AbortSignal) {
+export async function loadSimulationReview(revisions: ReadonlySet<string>, signal?: AbortSignal, historicalRevision?: string) {
   if (!revisions.size) return null
   if (revisions.size !== 1) throw new SimulationRevisionChanged()
-  const response = await fetch(`${SEMANTIC_API_BASE_URL}/semantic/ups-simulation`, { signal, cache: 'no-store' })
+  const response = await readSimulation(signal, historicalRevision)
   if (!response.ok) throw new Error('현재 복구 가능 여부를 확인할 수 없습니다.')
   const review: SimulationReview = await response.json()
   if (!revisions.has(review.revision)) throw new SimulationRevisionChanged()
   if (review.incidentId !== 'INC-001' || !Array.isArray(review.gates) || !Array.isArray(review.evidence)) {
     throw new Error('복구 판단 기록을 확인할 수 없습니다.')
   }
-  return review
+  return { ...review, sharedRevision: response.headers.get('X-Simulation-Revision') === review.revision }
 }
 
 export function simulationHeadline(review: SimulationReview) {

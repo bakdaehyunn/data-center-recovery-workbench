@@ -3,6 +3,7 @@ package com.dcai.semanticservice.graph
 data class FusekiGraphStoreConfig(
     val datasetUrl: String = DEFAULT_DATASET_URL,
     val graphStoreUrl: String = "$datasetUrl/data",
+    val credentials: FusekiCredentials? = null,
 ) {
     init {
         require(datasetUrl.isNotBlank()) { "datasetUrl must not be blank" }

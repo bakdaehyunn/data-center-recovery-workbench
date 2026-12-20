@@ -7,8 +7,8 @@ import { EvidenceText } from './EvidenceText'
 import { priorityTone } from '../../utils/format'
 import { fetchFollowUpRecords, type FollowUpItem } from '../recovery-queue'
 
-type Result = { state: 'loading' } | { state: 'failed'; failure: SemanticRequestError | null } | { state: 'ready'; rows: FollowUpItem[]; followUps: FollowUpItem[] }
-type OpenCase = (button: HTMLButtonElement, incidentId: string) => void
+type Result = { state: 'loading' } | { state: 'failed'; failure: SemanticRequestError | null } | { state: 'ready'; rows: FollowUpItem[]; followUps: FollowUpItem[]; revision?: string }
+type OpenCase = (button: HTMLButtonElement, incidentId: string, revision?: string) => void
 
 function priorityOrder(level: string) {
   return level === 'CRITICAL' ? 0 : level === 'HIGH' ? 1 : 2
@@ -20,13 +20,13 @@ export function UrgentQueueAnswer({ incidentId, interactionId, onOpen }: { incid
 
   useEffect(() => {
     const controller = new AbortController()
-    void fetchFollowUpRecords({ signal: controller.signal, interactionId }).then(({ followUps }) => {
+    void fetchFollowUpRecords({ signal: controller.signal, interactionId }).then(({ followUps, revision }) => {
       if (controller.signal.aborted) return
       const rows = followUps.filter((row) => row.restore_readiness_status === 'NOT_READY' || priorityOrder(row.priority_level) < 2)
         .sort((left, right) => priorityOrder(left.priority_level) - priorityOrder(right.priority_level)
           || (right.estimated_capacity_risk_kw ?? -1) - (left.estimated_capacity_risk_kw ?? -1)
           || left.incident_id.localeCompare(right.incident_id))
-      setResult({ state: 'ready', rows: rows.slice(0, 5), followUps })
+      setResult({ state: 'ready', rows: rows.slice(0, 5), followUps, revision })
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setResult({ state: 'failed', failure: error instanceof SemanticRequestError ? error : null })
     })
@@ -40,7 +40,8 @@ export function UrgentQueueAnswer({ incidentId, interactionId, onOpen }: { incid
   }} />
   if (incidentId) {
     const row = result.followUps.find((item) => item.incident_id === incidentId)
-    return row ? <IncidentUrgency row={row} rank={result.rows.findIndex((item) => item.incident_id === incidentId) + 1} onOpen={onOpen} />
+    return row ? <IncidentUrgency row={row} rank={result.rows.findIndex((item) => item.incident_id === incidentId) + 1}
+      onOpen={(button, id) => onOpen(button, id, result.revision)} />
       : <p>현재 복구 대기 목록에서 {incidentId} 사고를 찾을 수 없습니다.</p>
   }
   if (!result.rows.length) return <p>현재 목록에서 복구 차단 상태이거나 우선순위가 최우선·높음인 사고를 찾지 못했습니다.</p>
@@ -53,7 +54,7 @@ export function UrgentQueueAnswer({ incidentId, interactionId, onOpen }: { incid
           <thead><tr><th scope="col">Incident</th><th scope="col">Priority</th><th scope="col">Stage</th><th scope="col">Recovery</th><th scope="col">Capacity at risk</th></tr></thead>
           <tbody>{result.rows.map((row) => (
             <tr key={row.incident_id}>
-              <th scope="row"><button className="chat-citation" type="button" onClick={(event) => onOpen(event.currentTarget, row.incident_id)}>{row.incident_id}</button></th>
+              <th scope="row"><button className="chat-citation" type="button" onClick={(event) => onOpen(event.currentTarget, row.incident_id, result.revision)}>{row.incident_id}</button></th>
               <td><StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} /></td>
               <td>{koreanValue(row.current_stage)}</td>
               <td>{koreanValue(row.restore_readiness_status)}</td>

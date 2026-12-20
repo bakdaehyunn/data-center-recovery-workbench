@@ -1,6 +1,7 @@
 package com.dcai.semanticservice.simulation
 
 import com.dcai.semanticservice.graph.FusekiGraphStoreConfig
+import com.dcai.semanticservice.graph.FusekiCredentials
 import com.dcai.semanticservice.graph.FusekiNamedGraphWriter
 import com.dcai.semanticservice.graph.FusekiReadOnlyConfig
 import com.dcai.semanticservice.ingestion.FileSourceExtractLoader
@@ -23,6 +24,7 @@ class UpsIngestionSimulation private constructor(
     private val checkpoint: Path,
     private val lockChannel: FileChannel,
     private val fixtureDigest: String,
+    internal val shared: SharedUpsRevisions?,
 ) : AutoCloseable {
     private val run = UUID.randomUUID().toString()
     private var index = 0
@@ -33,6 +35,20 @@ class UpsIngestionSimulation private constructor(
         private set
 
     internal fun initialize() {
+        if (shared != null) {
+            shared.verifyDataset()
+            shared.cleanUnpublished()
+            val current = shared.resolve()
+            if (current == null) publish(0) else {
+                requireCheckpoint(current)
+                index = current.step
+                revision = current.id
+                available = true
+                check(shared.ready() == "ready") { "Published UPS graphs are incomplete" }
+                shared.heartbeat(current.id)
+            }
+            return
+        }
         val existing = Files.exists(checkpoint)
         if (existing) {
             val parts = Files.readString(checkpoint).trim().split(' ')
@@ -63,6 +79,12 @@ class UpsIngestionSimulation private constructor(
 
     internal fun currentSecond() = scenario.steps[index]
 
+    internal fun maintain() {
+        if (shared == null) return
+        revision?.let(shared::heartbeat)
+        shared.cleanRetired()
+    }
+
     internal fun payload(): Map<String, Any?> = snapshot
 
     private fun saveCursor(step: Int) {
@@ -79,17 +101,15 @@ class UpsIngestionSimulation private constructor(
         val second = scenario.steps[step]
         val deliveries = scenario.delivered(second)
         val decision = evaluateRecoveryReview(deliveries.map { it.event })
-        val nextRevision = "$run:$step"
-        // A crash before replacing the checkpoint replays the previous complete step at restart.
-        available = false
+        // Each candidate has independent graph names, including retries of the same step.
+        val nextRevision = if (shared == null) "$run:$step" else "ups-${UUID.randomUUID()}-$step"
         val stale = scenario.validationStale(second)
-        graph.publish(deliveries, scenario.clock(second), decision, stale)
-        saveCursor(step)
 
         val policy = RecoveryReviewReplay.policy
-        snapshot = mapOf(
+        val nextSnapshot = mapOf(
             "incidentId" to "INC-001", "revision" to nextRevision, "scenario" to scenario.scenario.name,
             "asOf" to scenario.clock(second).toString(), "elapsedSeconds" to second,
+            "completed" to (step == scenario.steps.lastIndex),
             "status" to if (stale) "UNKNOWN" else decision.status.name,
             "approvalId" to decision.approvalId?.takeUnless { stale },
             "validationSource" to mapOf(
@@ -112,17 +132,49 @@ class UpsIngestionSimulation private constructor(
                 )
             } + policy.payload()),
         )
+        val publishedRevision = if (shared == null) {
+            available = false
+            graph.publish(deliveries, scenario.clock(second), decision, stale)
+            saveCursor(step)
+            nextRevision
+        } else {
+            val current = shared.resolve()
+            current?.let(::requireCheckpoint)
+            if (current != null && current.step == step) current.id else {
+                check((current?.step ?: -1) == step - 1) { "UPS checkpoint is not at the previous step" }
+                shared.cleanUnpublished()
+                graph.publish(deliveries, scenario.clock(second), decision, stale, nextRevision)
+                shared.publish(current, nextRevision, checkpointKey(), step, nextSnapshot)
+                nextRevision
+            }
+        }
+        snapshot = nextSnapshot
         index = step
-        revision = nextRevision
+        revision = publishedRevision
         available = true
         println("ups_simulation_published revision=$revision elapsedSeconds=$second validationStale=$stale")
+    }
+
+    private fun checkpointKey() = "${scenario.scenario.name} $fixtureDigest"
+
+    private fun requireCheckpoint(current: SharedUpsRevisions.Revision) {
+        require(current.checkpoint == checkpointKey() && current.step in scenario.steps.indices) {
+            "UPS checkpoint belongs to a different scenario or fixture version"
+        }
     }
 
     override fun close() = lockChannel.close()
 
     companion object {
         fun fromEnvironment(repoRoot: Path, env: Map<String, String> = System.getenv()): Pair<UpsIngestionSimulation, FusekiReadOnlyConfig>? {
-            val choice = env["DCAI_UPS_SIMULATION"] ?: return null
+            val role = env["DCAI_UPS_SIMULATION_ROLE"] ?: "local"
+            require(role in setOf("local", "writer", "reader")) { "UPS simulation role must be local, writer, or reader" }
+            if (role == "reader") return null
+            val choice = env["DCAI_UPS_SIMULATION"]
+            if (choice == null) {
+                require(role == "local") { "Shared UPS writer requires a scenario" }
+                return null
+            }
             val scenario = when (choice) {
                 "normal" -> UpsScenario.NORMAL
                 "validation-outage" -> UpsScenario.VALIDATION_OUTAGE
@@ -133,12 +185,7 @@ class UpsIngestionSimulation private constructor(
                 "automatic" -> IngestionMode.AUTOMATIC
                 else -> error("DCAI_UPS_SIMULATION_MODE must be manual or automatic")
             }
-            val dataset = requireNotNull(env["DCAI_UPS_SIMULATION_DATASET_URL"]).trimEnd('/')
-            val uri = URI.create(dataset)
-            require(uri.scheme == "http" && uri.host in setOf("localhost", "127.0.0.1", "host.docker.internal", "ups-fuseki") &&
-                uri.path == "/ups-ingest-simulation" && uri.query == null && uri.fragment == null && uri.userInfo == null) {
-                "UPS simulation requires a dedicated local /ups-ingest-simulation Fuseki dataset"
-            }
+            val fuseki = datasetConfig(env)
             val state = Path.of(requireNotNull(env["DCAI_UPS_SIMULATION_STATE_DIR"])).toAbsolutePath()
             Files.createDirectories(state)
             val fixture = repoRoot.resolve("fixtures/source-extracts/local-controlled-source-v1.properties")
@@ -148,18 +195,31 @@ class UpsIngestionSimulation private constructor(
                 update(Files.readAllBytes(schedule))
                 update("ups-ingestion-v1".toByteArray())
             }
-            val fuseki = FusekiReadOnlyConfig(dataset)
             val graph = UpsSimulationGraph(repoRoot, FileSourceExtractLoader().load(fixture),
-                FusekiNamedGraphWriter(FusekiGraphStoreConfig(dataset)), fuseki)
+                FusekiNamedGraphWriter(FusekiGraphStoreConfig(fuseki.datasetUrl, credentials = fuseki.credentials)), fuseki)
             val lock = FileChannel.open(state.resolve("writer.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
             try {
                 checkNotNull(lock.tryLock()) { "UPS simulation already owns this state directory" }
                 return UpsIngestionSimulation(UpsIngestionScenario(schedule, scenario), mode == IngestionMode.AUTOMATIC,
-                    graph, state.resolve("cursor"), lock, HexFormat.of().formatHex(digest.digest())) to fuseki
+                    graph, state.resolve("cursor"), lock, HexFormat.of().formatHex(digest.digest()),
+                    if (role == "writer") SharedUpsRevisions(fuseki) else null) to fuseki
             } catch (failure: Throwable) {
                 lock.close()
                 throw failure
             }
+        }
+
+        internal fun datasetConfig(env: Map<String, String>): FusekiReadOnlyConfig {
+            val dataset = requireNotNull(env["DCAI_UPS_SIMULATION_DATASET_URL"]).trimEnd('/')
+            val uri = URI.create(dataset)
+            require(uri.scheme == "http" && uri.host in setOf("localhost", "127.0.0.1", "host.docker.internal", "ups-fuseki") &&
+                uri.path == "/ups-ingest-simulation" && uri.query == null && uri.fragment == null && uri.userInfo == null) {
+                "UPS simulation requires a dedicated local /ups-ingest-simulation Fuseki dataset"
+            }
+            val user = env["DCAI_UPS_FUSEKI_USER"]
+            val password = env["DCAI_UPS_FUSEKI_PASSWORD"]
+            require((user == null) == (password == null)) { "UPS Fuseki credentials require both a user and a password" }
+            return FusekiReadOnlyConfig(dataset, credentials = user?.let { FusekiCredentials(it, checkNotNull(password)) })
         }
     }
 }

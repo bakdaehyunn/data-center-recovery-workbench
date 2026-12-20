@@ -13,7 +13,7 @@ export type RecoverySource = (
   | { kind: 'validation' | 'work-order' | 'workflow'; incidentId: string; id: string }
   | { kind: 'simulation-evidence'; record: SimulationEvidence }
   | ({ kind: 'runbook' } & RunbookCitation)
-) & { interactionId?: string }
+) & { interactionId?: string; revision?: string }
 
 type Props = {
   source: RecoverySource
@@ -29,7 +29,7 @@ type Props = {
 }
 
 export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: Exclude<RecoverySource, { kind: 'runbook' | 'simulation-evidence' }>; focusOnOpen: boolean; onClose: () => void }) {
-  const { detail, simulation, semantic, error, loading, failure, resourceFailures, refresh } = useRecoveryCase(source.incidentId, 'evidence', source.interactionId)
+  const { detail, simulation, semantic, error, loading, failure, resourceFailures, refresh } = useRecoveryCase(source.incidentId, 'evidence', source.interactionId, source.revision)
   const recordFailure = source.kind === 'workflow' ? resourceFailures.timeline : resourceFailures.evidence
   const requestFailure = failure ?? recordFailure
   return <RecoverySourcePanel source={source} simulation={simulation} detail={loading || error || recordFailure ? null : detail} semantic={semantic}
@@ -50,8 +50,13 @@ export function RecoverySourcePanel({ source, simulation, detail, notice, failur
   const title = source.kind === 'simulation-evidence' ? 'Source evidence' : source.kind === 'case' ? 'Recovery case'
     : source.kind === 'validation' ? 'Validation record'
       : source.kind === 'work-order' ? 'Work order' : source.kind === 'workflow' ? 'Workflow record' : 'Runbook section'
+  const params = new URLSearchParams()
+  const revision = source.revision ?? (simulation?.sharedRevision ? simulation.revision : undefined)
+  if (revision) params.set('revision', revision)
+  if (source.kind === 'validation') params.set('tab', 'evidence')
+  else if (source.kind === 'work-order' || source.kind === 'workflow') params.set('tab', 'recovery')
   const fullCaseUrl = source.kind === 'runbook' || source.kind === 'simulation-evidence' ? null
-    : `/recovery-cases/${encodeURIComponent(source.incidentId)}${source.kind === 'case' ? '' : `?tab=${source.kind === 'validation' ? 'evidence' : 'recovery'}`}`
+    : `/recovery-cases/${encodeURIComponent(source.incidentId)}${params.size ? `?${params}` : ''}`
 
   return (
     <aside ref={panel} className="recovery-source-panel" aria-labelledby="recovery-source-title" onKeyDown={(event) => {
@@ -67,7 +72,7 @@ export function RecoverySourcePanel({ source, simulation, detail, notice, failur
       <div className="recovery-source-content">
         {source.kind === 'simulation-evidence' ? (
           <><p className="source-identifier">{source.record.id}</p><SimulationEvidenceDetails record={source.record} /></>
-        ) : source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : retry ? (
+      ) : source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : retry ? (
           <RecoveryRequestFailure message="사고 근거를 조회할 수 없습니다." failure={failure} interactionId={source.interactionId} retry={retry} />
         ) : !detail ? <p role="status">{notice ?? '사고 근거를 불러올 수 없습니다.'}</p> : source.kind === 'case' ? (
           <>

@@ -3,6 +3,8 @@ package com.dcai.semanticservice.query
 import com.dcai.semanticservice.graph.FusekiReadOnlyConfig
 import java.io.IOException
 import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -25,15 +27,21 @@ data class FusekiCall(val operation: String, val durationMs: Long, val failure: 
 
 internal class FusekiQueryTransport(config: FusekiReadOnlyConfig) {
     private val endpoint = URI.create(config.queryEndpointUrl)
+    private val credentials = config.credentials
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build()
 
-    fun read(sparql: String, remainingNanos: Long): ByteArray {
+    fun read(sparql: String, remainingNanos: Long, namedGraphs: List<String> = emptyList()): ByteArray {
         if (remainingNanos <= 0) throw FusekiQueryFailure(FusekiFailureKind.TIMEOUT)
 
-        val request = HttpRequest.newBuilder(endpoint)
+        val scopedEndpoint = if (namedGraphs.isEmpty()) endpoint else {
+            val dataset = namedGraphs.joinToString("&") { "named-graph-uri=" + URLEncoder.encode(it, StandardCharsets.UTF_8) }
+            URI.create("$endpoint${if (endpoint.query == null) "?" else "&"}$dataset")
+        }
+        val request = HttpRequest.newBuilder(scopedEndpoint)
             .timeout(Duration.ofNanos(remainingNanos))
             .header("Accept", "application/sparql-results+json")
             .header("Content-Type", "application/sparql-query; charset=utf-8")
+            .apply { credentials?.let { header("Authorization", it.authorization) } }
             .POST(HttpRequest.BodyPublishers.ofString(sparql))
             .build()
         val pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())
