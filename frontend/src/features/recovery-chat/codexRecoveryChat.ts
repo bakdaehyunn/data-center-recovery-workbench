@@ -1,9 +1,10 @@
 import { SEMANTIC_API_BASE_URL } from '../../semanticRuntimeConfig'
 
 export type CodexSource = { id: string; label: string; fields: Record<string, unknown> }
-export type CodexFacts = { readiness: string; asOf?: string; revision?: string }
+export type CodexFacts = { readiness: string; asOf?: string; revision?: string; delayHours?: number; delayStage?: string }
+export type CodexAnswerRow = { text: string; citations: string[] }
 export type CodexReply =
-  | { status: 'answered'; incidentId: string; facts: CodexFacts; answer: string; sources: CodexSource[] }
+  | { status: 'answered'; incidentId: string; facts: CodexFacts; headline: string; timeScope: string; evidence: CodexAnswerRow[]; exceptions: CodexAnswerRow[]; nextActions: CodexAnswerRow[]; sources: CodexSource[] }
   | { status: 'queue' | 'clarify' | 'busy' | 'event-unavailable' | 'unavailable'; incidentId?: string; facts?: CodexFacts; sources?: CodexSource[] }
 
 export const codexChatEnabled = import.meta.env.VITE_RECOVERY_CODEX_CHAT === 'true'
@@ -33,7 +34,19 @@ export function codexReadiness(status: string) {
     case 'READY':
     case 'READY_FOR_REVIEW': return '복구를 검토할 수 있습니다.'
     case 'BLOCKED':
-    case 'NOT_READY': return '아직 정상 운영으로 복구되지 않았습니다. 복구 차단 상태입니다.'
+    case 'NOT_READY': return '아직 정상 운영으로 복구되지 않았습니다.'
     default: return '현재 기록으로 정상 운영 복귀 여부를 확인할 수 없습니다.'
+  }
+}
+
+
+export function codexDecisionLabel(status: string) {
+  switch (status) {
+    case 'APPROVAL_RECORDED': return '복구 승인 기록 확인'
+    case 'READY':
+    case 'READY_FOR_REVIEW': return '복구 검토 가능 · 최종 승인 확인 필요'
+    case 'BLOCKED':
+    case 'NOT_READY': return '복구 보류'
+    default: return '복구 판단 유보'
   }
 }

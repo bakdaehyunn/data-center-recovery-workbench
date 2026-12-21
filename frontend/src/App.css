@@ -106,6 +106,11 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .runbook-answer { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 3px 12px 12px; background: var(--surface); font-size: .86rem; line-height: 1.55; }
 .runbook-record { color: var(--text-soft); font-size: .74rem; }
 .runbook-checks { display: grid; gap: 10px; margin: 0; padding-left: 1.35rem; }
+.codex-brief { display: grid; gap: 8px; }
+.codex-brief h2 { font-size: 1rem; line-height: 1.35; }
+.codex-brief h3 { margin: 4px 0 0; padding-top: 8px; border-top: 1px solid var(--border); font-size: .86rem; }
+.codex-brief .runbook-checks { gap: 6px; }
+.codex-brief .chat-citation-list { margin-top: 2px; }
 .runbook-question, .runbook-answer { overflow-wrap: anywhere; }
 .runbook-form { position: sticky; bottom: 0; display: flex; gap: 8px; margin-top: auto; padding: 10px 0; background: var(--canvas); }
 .runbook-form input { flex: 1; min-width: 0; min-height: 43px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }

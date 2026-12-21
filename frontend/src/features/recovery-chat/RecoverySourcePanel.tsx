@@ -41,21 +41,65 @@ export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: 
     focusOnOpen={focusOnOpen} onClose={onClose} />
 }
 
+const codexRecordFields: Record<string, [label: string, ...keys: string[]][]> = {
+  'Validation record': [['Incident', 'incidentId'], ['Status', 'validationStatus'], ['Recorded by', 'actor', 'validatorId'], ['Occurred at', 'evidenceTimestamp', 'at'], ['Related workflow event', 'delayEventId']],
+  'Work order': [['Incident', 'incidentId'], ['Status', 'workOrderStatus'], ['Assigned team', 'assignedTeam', 'actor'], ['Occurred at', 'evidenceTimestamp', 'at'], ['Related workflow event', 'delayEventId']],
+  'Workflow record': [['Incident', 'incidentId'], ['Stage', 'stageLabel'], ['Status', 'eventStatus'], ['Entered at', 'enteredAt'], ['Elapsed time', 'durationHours'], ['Threshold', 'thresholdHours'], ['Recorded delay', 'delayHours']],
+  'Runbook section': [['Document', 'documentTitle'], ['Version', 'version'], ['Responsible role', 'role'], ['Stage', 'stage']],
+  'Recovery case': [['Incident title', 'requestTitle'], ['Stage', 'stageLabel'], ['Recovery status', 'restoreReadinessStatus'], ['Asset', 'assetId'], ['Redundancy', 'redundancyState']],
+  'Recovery decision': [['Status', 'status'], ['As of', 'asOf'], ['Approval record', 'approvalId'], ['Policy', 'policyId']],
+  'Source evidence': [['Recorded by', 'actor'], ['Occurred at', 'at']],
+  'Evidence': [['Incident', 'incidentId'], ['Observed at', 'evidenceTimestamp'], ['Metric', 'metricName'], ['Value', 'metricValue'], ['Unit', 'metricUnit'], ['Telemetry status', 'telemetryStatus']],
+}
+
 function CodexEvidenceRecord({ record }: { record: CodexSource }) {
-  const fields = Object.entries(record.fields).filter(([, value]) => value != null && value !== '')
-  const primary = fields.filter(([key]) => !key.endsWith('Uri') || key === 'evidenceSourceRecordUri')
-  const metadata = fields.filter(([key]) => key.endsWith('Uri') && key !== 'evidenceSourceRecordUri')
-  const rows = (items: typeof fields) => items.map(([key, value]) => (
-    <div key={key}>
-      <dt>{key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (initial) => initial.toUpperCase())}</dt>
-      <dd>{typeof value === 'object' ? <pre>{JSON.stringify(value, null, 2)}</pre>
-        : typeof value === 'string' && /status$|^(stagelabel|confidencestate|assignedteam)$/.test(key.toLowerCase()) ? koreanValue(value) : String(value)}</dd>
-    </div>
-  ))
+  const { fields } = record
+  const read = (...keys: string[]) => keys.map((key) => fields[key]).find((value) =>
+    (typeof value === 'string' && value.trim() !== '') || typeof value === 'number')
+  const format = (label: string, value: unknown) => {
+    if (typeof value === 'number' && ['Elapsed time', 'Threshold', 'Recorded delay'].includes(label)) return koreanHours(value)
+    if (typeof value === 'string' && ['Status', 'Stage', 'Recorded by', 'Recovery status', 'Assigned team', 'Responsible role', 'Redundancy', 'Telemetry status'].includes(label)) return koreanValue(value)
+    return String(value)
+  }
+  const details = (codexRecordFields[record.label] ?? []).flatMap(([label, ...keys]) => {
+    const value = read(...keys)
+    return value == null || value === record.id ? [] : [{ label, value: format(label, value) }]
+  })
+  const title = read('title', 'heading')
+  const body = read('delayReason', 'text', 'instruction', 'original', 'restoreReadinessSummary', 'trustSummary')
+  const original = read('original')
+  const sourceId = read('sourceRecordId', 'evidenceSourceRecordUri', 'sourceRecordUri')
+  const version = read('recordVersion')
+  const receivedAt = read('receivedAt')
+  const occurredAt = read('evidenceTimestamp', 'at')
+  const uri = read('evidenceUri', 'eventUri', 'incidentUri')
+  const gateLabels: Record<string, string> = { validation: 'Revalidation', signoff: 'Work-order signoff', alarm: 'UPS alarm', operations: 'Operational check' }
+  const gateStates: Record<string, string> = { BLOCKED: '차단', MISSING: '확인 대기', SATISFIED: '충족' }
+  const gates = record.label === 'Recovery decision' && Array.isArray(fields.gates)
+    ? fields.gates.flatMap((gate) => {
+      if (!gate || typeof gate !== 'object' || typeof gate.key !== 'string' || typeof gate.state !== 'string') return []
+      const value = [gateStates[gate.state] ?? koreanValue(gate.state), typeof gate.owner === 'string' ? koreanValue(gate.owner) : null,
+        typeof gate.evidenceId === 'string' ? gate.evidenceId : null].filter(Boolean).join(' · ')
+      return [{ label: gateLabels[gate.key] ?? gate.key, value }]
+    })
+    : []
   return <>
     <p className="source-identifier">{record.id}</p>
-    <dl className="recovery-source-facts">{rows(primary)}</dl>
-    {metadata.length ? <details><summary>Source metadata</summary><dl className="recovery-source-facts">{rows(metadata)}</dl></details> : null}
+    {typeof title === 'string' ? <h3>{title}</h3> : null}
+    {details.length || gates.length ? <dl className="recovery-source-facts">{[...details, ...gates].map(({ label, value }) => (
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+    ))}</dl> : null}
+    {typeof body === 'string' ? <div><strong>{read('delayReason') ? 'Recorded delay reason' : 'Record text'}</strong><EvidenceText source={body} /></div> : null}
+    {typeof original === 'string' && original.trim() !== String(body).trim()
+      ? <details><summary>Original text</summary><blockquote className="runbook-excerpt">{original}</blockquote></details> : null}
+    {sourceId || uri || (receivedAt && receivedAt !== occurredAt) ? <details>
+      <summary>Source metadata</summary>
+      <dl className="recovery-source-facts">
+        {sourceId ? <div><dt>Source record</dt><dd>{String(sourceId)}{version ? ` · v${version}` : ''}</dd></div> : null}
+        {uri ? <div><dt>Record URI</dt><dd>{String(uri)}</dd></div> : null}
+        {receivedAt && receivedAt !== occurredAt ? <div><dt>Received at</dt><dd>{String(receivedAt)}</dd></div> : null}
+      </dl>
+    </details> : null}
   </>
 }
 

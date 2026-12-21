@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { LoadingState } from '../../components/ui'
 import { EvidenceText } from './EvidenceText'
-import { koreanValue } from '../recovery-case'
+import { koreanHours, koreanValue } from '../recovery-case'
 import {
   answerRunbookQuestion,
   buildCodexRunbookPrompt,
@@ -16,7 +16,7 @@ import { IncidentSourcePanel, RecoverySourcePanel, type RecoverySource } from '.
 import { UrgentQueueAnswer } from './UrgentQueueAnswer'
 import { IncidentRecoveryAnswer, type CaseSnapshot } from './IncidentRecoveryAnswer'
 import { buildTurn, type Turn } from './recoveryChatIntent'
-import { askCodexRecovery, codexChatEnabled, codexReadiness, type CodexReply } from './codexRecoveryChat'
+import { askCodexRecovery, codexChatEnabled, codexDecisionLabel, codexReadiness, type CodexReply, type CodexAnswerRow } from './codexRecoveryChat'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 
 const urgentQuestion = '지금 우선 확인할 사고는 뭐야?'
@@ -197,11 +197,42 @@ function CodexAnswer({ reply, onOpen }: {
     {reply.facts ? <p>기록된 상태 · {codexReadiness(reply.facts.readiness)}</p> : null}
     {citations}
   </>
-  return <>
-    {reply.answer.split(/\n+/).filter(Boolean).map((line, index) => <p key={index}>{line}</p>)}
-    <p className="runbook-record">{reply.incidentId} · {codexReadiness(reply.facts.readiness)}{reply.facts.asOf ? ` · As of ${reply.facts.asOf}` : ''}</p>
-    {citations}
-  </>
+  const sources = new Map(reply.sources.map((record) => [record.id, record]))
+  const rows = (items: CodexAnswerRow[]) => items.map((row, index) => (
+    <li key={index}>
+      {row.text}
+      <div className="chat-citation-list">
+        {row.citations.map((id) => {
+          const record = sources.get(id)
+          return record ? <button key={id} className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'codex-evidence', record })}>{id}</button> : null
+        })}
+      </div>
+    </li>
+  ))
+  const { delayHours, delayStage } = reply.facts
+  const heading = reply.timeScope === 'delay'
+    ? delayHours != null && delayHours > 0
+      ? `${delayStage ? `${koreanValue(delayStage)} 단계에서 ` : ''}${koreanHours(delayHours)} 지연됐습니다.`
+      : '지연 원인과 다음 조치'
+    : reply.timeScope === 'compare' ? reply.headline : codexReadiness(reply.facts.readiness)
+  return <section className="codex-brief" aria-label="Recovery assessment">
+    <h2>{heading}</h2>
+    <p className="runbook-record">{reply.incidentId} · {codexDecisionLabel(reply.facts.readiness)}{reply.facts.asOf ? ` · As of ${reply.facts.asOf}` : ''}</p>
+    <h3>판단 근거</h3>
+    <ul className="runbook-checks">{rows(reply.evidence)}</ul>
+    {reply.exceptions.length ? <>
+      <h3>특이사항</h3>
+      <ul className="runbook-checks">{rows(reply.exceptions)}</ul>
+    </> : null}
+    {reply.nextActions.length ? <>
+      <h3>다음 확인</h3>
+      <ol className="runbook-checks">{rows(reply.nextActions.slice(0, 1))}</ol>
+      {reply.nextActions.length > 1 ? <details>
+        <summary>이후 확인</summary>
+        <ol className="runbook-checks" start={2}>{rows(reply.nextActions.slice(1))}</ol>
+      </details> : null}
+    </> : null}
+  </section>
 }
 
 function RunbookExampleAnswer({ question, interactionId, openSource }: {
