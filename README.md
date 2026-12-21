@@ -1,6 +1,6 @@
 # Data Center Recovery Workbench
 
-데이터센터 장애 후 **정상 운영으로 복귀할 수 있는지 판단하고, 남은 작업을 다음 근무조에 인계하는 시스템**입니다. 여러 운영 시스템에서 들어오는 장비 가동 상태와 경보, 재검증 결과, 작업지시 서명을 RDF 온톨로지로 변환해 같은 사고와 설비에 연결합니다.
+데이터센터 장애 후 **정상 운영으로 복귀할 수 있는지 판단하고, 남은 작업을 다음 근무조에 인계하는 시스템**입니다. 여러 운영 시스템에서 수집하는 장비 가동 상태, 경보, 재검증 결과, 작업지시 서명을 합성 기록으로 구성하고, RDF 온톨로지를 사용해 같은 사고와 설비에 연결했습니다.
 
 ## Workbench에서 대응하는 흐름
 
@@ -14,7 +14,7 @@
 
 ### 2. Recovery Chat에서 복구 판단과 근거를 확인
 
-Recovery Chat의 [자연어 질의 모드](#codex-cli로-recovery-chat-실행하기)에서 “INC-001 이거 복구된 거야, 아직 안 된 거야?”라고 묻고, “왜 1시간 지연됐어? 지금 누가 뭘 확인해야 돼?”라고 이어서 묻습니다. 두 번째 질문도 같은 사고를 기준으로 답합니다. 백엔드가 조회한 검증 기록, 작업지시, 런북을 근거로 현재 상황을 먼저 표시하고, **판단 근거**, 인계할 **특이사항**, 담당 팀의 **다음 확인**을 구분합니다. 이후 서명과 운영 확인은 펼쳐 볼 수 있습니다. 근거 항목의 `VAL-001`을 선택하면 오른쪽에 A측 전원 입력 상실이 기록된 검증 원문이 열립니다.
+Recovery Chat의 [자연어 질의 모드](#codex-cli로-recovery-chat-실행하기)에서 “INC-001 이거 복구된 거야, 아직 안 된 거야?”라고 물으면, 첫 A/B 전원 검증이 실패해 복구가 보류됐다는 답변을 확인할 수 있습니다. “왜 1시간 지연됐어? 지금 누가 뭘 확인해야 돼?”라고 이어서 물으면, 같은 사고의 지연 원인과 시설 전기팀이 랙 전원을 재검증해야 한다는 점을 확인할 수 있습니다. 답변의 `VAL-001`을 선택하면 오른쪽에서 A측 전원 입력 상실이 기록된 검증 원문을 볼 수 있습니다.
 
 [![Recovery Chat에서 복구 여부와 지연 이유를 묻고 VAL-001 검증 기록을 보는 화면](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
 
@@ -34,9 +34,9 @@ Recovery Chat의 [자연어 질의 모드](#codex-cli로-recovery-chat-실행하
 
 ## 운영 안정성
 
-교대 시간에 여러 운영자가 같은 사고의 상세와 근거를 열면서 Fuseki에 동일한 조회가 집중될 가능성을 고려했습니다. 로컬 Kubernetes 환경에서 조회 API를 두 Pod로 운영하고, 같은 리비전의 조회 결과를 Redis로 공유해 중복 조회를 줄였습니다.
+교대 시간에 여러 운영자가 같은 사고의 상세와 근거를 반복해서 조회하는 상황을 가정했습니다. 같은 리비전의 조회 결과를 Redis로 공유해 Fuseki 중복 조회를 줄이고, Redis가 중단됐을 때 Fuseki 직접 조회로 전환되는지 검증했습니다.
 
-조회 API Pod를 교체하는 동안에도 판단과 근거가 같은 리비전에서 제공되는지, Redis가 중단되면 Fuseki 직접 조회로 전환되는지 검증했습니다. [Kubernetes 검증](docs/06_verification_plan.md#공유-리비전과-kubernetes) · [Redis 장애 검증](docs/06_verification_plan.md#앱-redis-시험-결과)
+조회 API가 교체되는 동안에도 관제 조회를 이어갈 수 있는지 확인하기 위해 로컬 Kubernetes에서 API를 두 Pod로 실행했습니다. Pod 교체 중에도 판단과 근거가 같은 리비전에서 제공되는지 확인했습니다. [Kubernetes 검증](docs/06_verification_plan.md#공유-리비전과-kubernetes) · [Redis 장애 검증](docs/06_verification_plan.md#앱-redis-시험-결과)
 
 ## 검증과 문서
 
@@ -85,7 +85,7 @@ npm install
 VITE_SEMANTIC_API_BASE_URL=http://127.0.0.1:18082 npm run dev -- --port 5176
 ```
 
-새 Compose 프로젝트에서는 **첫 질문 전에** 아래 명령을 한 번 실행해 최초 검증 실패와 작업지시를 반영합니다. 그런 다음 [로컬 화면](http://127.0.0.1:5176)에서 [Workbench에서 대응하는 흐름](#workbench에서-대응하는-흐름)을 따라갑니다.
+새 Compose 프로젝트에서는 아래 명령을 한 번 실행해 최초 검증 실패와 작업지시를 반영합니다. [기본 Compose 화면](http://127.0.0.1:5176)에서는 사고 목록·상세·인수인계 흐름을 확인할 수 있습니다. README 캡처와 같은 자연어 답변은 [Codex 모드 재현 절차](docs/assets/README.md#재현-방법)를 따라 확인합니다.
 
 ```bash
 curl -fsS -X POST -H 'X-UPS-Simulation-Control: advance' \
