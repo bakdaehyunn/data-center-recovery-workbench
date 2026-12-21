@@ -11,6 +11,9 @@ import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.io.IOException
 import java.time.Instant
+import java.nio.file.Path
+import java.net.URI
+import java.util.concurrent.Semaphore
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -28,8 +31,12 @@ class PrivateSemanticQueryEndpointServer(
     private val upsSimulation: UpsIngestionSimulation? = null,
     private val sharedUpsRevisions: SharedUpsRevisions? = null,
     private val queryCache: AutoCloseable? = null,
+    codexChat: Pair<String, Path>? = null,
 ) : AutoCloseable {
     private val server: HttpServer = HttpServer.create(InetSocketAddress(config.host, config.port), 0)
+
+    private val recoveryChat = codexChat?.let { (executable, runbooks) -> CodexRecoveryChat(executable, runbooks) }
+    private val chatSlot = Semaphore(1)
 
     private val workers = Executors.newFixedThreadPool(8)
     private val simulationWorker = upsSimulation?.takeIf { it.automatic }?.let { Executors.newSingleThreadScheduledExecutor() }
@@ -72,6 +79,7 @@ class PrivateSemanticQueryEndpointServer(
         server.createContext("/semantic/ups-simulation", ::handleSimulation)
         server.createContext("/health/live") { exchange -> handleHealth(exchange, "/health/live") { "live" } }
         server.createContext("/health/ready") { exchange -> handleHealth(exchange, "/health/ready", readiness) }
+        recoveryChat?.let { chat -> server.createContext("/semantic/recovery-chat") { handleRecoveryChat(it, chat) } }
         server.createContext("/semantic/query") { exchange -> handle(exchange) }
         server.createContext("/semantic/replay/INC-001") { exchange -> handleRecoveryReplay(exchange) }
         actionEndpoint?.let {
@@ -93,6 +101,117 @@ class PrivateSemanticQueryEndpointServer(
         workers.shutdownNow()
         queryCache?.close()
         graphAccess.write { upsSimulation?.close() }
+    }
+
+    private fun handleRecoveryChat(exchange: HttpExchange, chat: CodexRecoveryChat) {
+        exchange.use {
+            val origin = exchange.requestHeaders.getFirst("Origin")
+            if (origin != null) {
+                val uri = runCatching { URI(origin) }.getOrNull()
+                if (uri?.host !in setOf("localhost", "127.0.0.1") || uri?.scheme != "http") {
+                    writeResponse(exchange, PrivateSemanticQueryResponse(403, mapOf("status" to "forbidden")))
+                    return
+                }
+                exchange.responseHeaders.set("Access-Control-Allow-Origin", origin)
+                exchange.responseHeaders.set("Vary", "Origin")
+            }
+            exchange.responseHeaders.set("Access-Control-Allow-Methods", "POST, OPTIONS")
+            exchange.responseHeaders.set("Access-Control-Allow-Headers", "Content-Type")
+            exchange.responseHeaders.set("Cache-Control", "no-store")
+            if (exchange.requestMethod == "OPTIONS") {
+                exchange.sendResponseHeaders(204, -1)
+                return
+            }
+            if (exchange.requestURI.path != "/semantic/recovery-chat" || exchange.requestMethod != "POST" ||
+                exchange.requestHeaders.getFirst("Content-Type")?.substringBefore(';') != "application/json") {
+                writeResponse(exchange, PrivateSemanticQueryResponse(400, mapOf("status" to "invalid_request")))
+                return
+            }
+            val bytes = exchange.requestBody.readNBytes(8193)
+            if (bytes.size > 8192) {
+                writeResponse(exchange, PrivateSemanticQueryResponse(413, mapOf("status" to "invalid_request")))
+                return
+            }
+            val body = runCatching { jsonObject(bytes.toString(StandardCharsets.UTF_8)) }.getOrNull()
+            if (body?.text("question")?.trim()?.length !in 1..500) {
+                writeResponse(exchange, PrivateSemanticQueryResponse(400, mapOf("status" to "invalid_request")))
+                return
+            }
+            if (!chatSlot.tryAcquire()) {
+                writeResponse(exchange, PrivateSemanticQueryResponse(429, mapOf("status" to "busy")))
+                return
+            }
+            val result = try {
+                val candidates = graphAccess.read {
+                    val shared = sharedUpsRevisions?.resolve(null)
+                    recoveryChatRows("semanticFollowUpQueueList", null, shared).mapNotNull { row ->
+                        val id = row["incidentId"] as? String ?: return@mapNotNull null
+                        CodexRecoveryChat.Source(id, "Recovery case", row.filterKeys { it in setOf("incidentId", "requestTitle", "stageLabel", "assetId") })
+                    }.distinctBy { it.id }.take(100)
+                }
+                check(candidates.isNotEmpty())
+                PrivateSemanticQueryResponse(200, chat.reply(checkNotNull(body), candidates, ::recoveryChatSnapshot).mapNotNull { (key, value) -> value?.let { key to it } }.toMap())
+            } catch (_: Exception) {
+                log("Recovery Chat could not produce a verified Codex answer.")
+                PrivateSemanticQueryResponse(503, mapOf("status" to "unavailable"))
+            } finally {
+                chatSlot.release()
+            }
+            writeResponse(exchange, result)
+        }
+    }
+
+    private fun recoveryChatRows(query: String, incident: String?, revision: SharedUpsRevisions.Revision?): List<Map<*, *>> {
+        val parameters = if (incident == null) emptyMap() else mapOf("incidentIdParam" to incident)
+        val result = endpoint.handle(PrivateSemanticQueryRequest(
+            method = "POST", path = "/semantic/query/$query",
+            body = JsonPayloadWriter.write(mapOf("parameters" to parameters)), namedGraphs = revision?.graphs.orEmpty(), revision = revision?.id,
+        ))
+        check(result.statusCode == 200)
+        return (result.payload["records"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+    }
+
+    private fun recoveryChatSnapshot(incident: String, pin: String?, snapshotId: String?): CodexRecoveryChat.Snapshot? = graphAccess.read {
+        val revision = sharedUpsRevisions?.resolve(pin)
+        if (sharedUpsRevisions != null && revision == null) return@read null
+        if (pin != null && revision?.id != pin) return@read null
+        if (upsSimulation?.available == false) return@read null
+        val localRevision = upsSimulation?.revision
+        if (snapshotId != null && snapshotId != (revision?.id ?: localRevision)) return@read null
+        val simulation = (revision?.payload ?: upsSimulation?.payload())?.takeIf { it["incidentId"] == incident }
+        val detail = recoveryChatRows("semanticFollowUpDetail", incident, revision).firstOrNull { it["incidentId"] == incident } ?: return@read null
+        val evidence = recoveryChatRows("semanticIncidentEvidence", incident, revision).filter { it["incidentId"] == incident }.take(48)
+        val timeline = recoveryChatRows("semanticIncidentTimeline", incident, revision).filter { it["incidentId"] == incident }.take(32)
+        val sources = buildList {
+            add(CodexRecoveryChat.Source(incident, "Recovery case", detail))
+            evidence.forEach { row ->
+                val validation = row["validationId"] as? String
+                val workOrder = row["workOrderId"] as? String
+                val id = validation ?: workOrder ?: (row["evidenceUri"] as? String)
+                if (id != null) add(CodexRecoveryChat.Source(id, if (validation != null) "Validation record" else if (workOrder != null) "Work order" else "Evidence", row))
+            }
+            timeline.forEach { row ->
+                (row["eventId"] as? String)?.let { add(CodexRecoveryChat.Source(it, "Workflow record", row)) }
+            }
+            simulation?.let { state ->
+                add(CodexRecoveryChat.Source("RECOVERY-DECISION", "Recovery decision", state.filterKeys { it != "evidence" }))
+                (state["evidence"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach { row ->
+                    (row["id"] as? String)?.let { id ->
+                        val existing = indexOfFirst { it.id == id }
+                        if (existing < 0) add(CodexRecoveryChat.Source(id, "Source evidence", row))
+                        else set(existing, get(existing).copy(fields = get(existing).fields + row))
+                    }
+                }
+            }
+        }
+        val readiness = when {
+            simulation == null -> detail["restoreReadinessStatus"] as? String ?: "UNKNOWN"
+            (simulation["alarmSource"] as? Map<*, *>)?.let { it["status"] != "CURRENT" } == true -> "UNKNOWN"
+            (simulation["validationSource"] as? Map<*, *>)?.get("status") != "CURRENT" -> "UNKNOWN"
+            simulation["approvalId"] != null -> "APPROVAL_RECORDED"
+            else -> simulation["status"] as? String ?: "UNKNOWN"
+        }
+        CodexRecoveryChat.Snapshot(readiness, simulation?.get("asOf") as? String, revision?.id ?: localRevision, sources)
     }
 
     private fun handleAlarm(exchange: HttpExchange, simulation: UpsIngestionSimulation) {

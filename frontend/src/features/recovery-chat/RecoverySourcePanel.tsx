@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { koreanDateTime } from '../../utils/recoveryContent'
 import type { SemanticRequestError } from '../../semanticQueryClient'
+import type { CodexSource } from './codexRecoveryChat'
 import type { CaseSnapshot } from './IncidentRecoveryAnswer'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
@@ -13,6 +14,7 @@ export type RecoverySource = (
   | { kind: 'case'; incidentId: string; tab: 'overview' }
   | { kind: 'validation' | 'work-order' | 'workflow'; incidentId: string; id: string }
   | { kind: 'simulation-evidence'; record: SimulationEvidence }
+  | { kind: 'codex-evidence'; record: CodexSource }
   | ({ kind: 'runbook' } & RunbookCitation)
 ) & { interactionId?: string; revision?: string; snapshot?: CaseSnapshot }
 
@@ -29,7 +31,7 @@ type Props = {
   onClose: () => void
 }
 
-export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: Exclude<RecoverySource, { kind: 'runbook' | 'simulation-evidence' }>; focusOnOpen: boolean; onClose: () => void }) {
+export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: Exclude<RecoverySource, { kind: 'runbook' | 'simulation-evidence' | 'codex-evidence' }>; focusOnOpen: boolean; onClose: () => void }) {
   const { detail, simulation, semantic, error, loading, failure, resourceFailures, refresh } = useRecoveryCase(source.incidentId, 'evidence', source.interactionId, source.revision)
   const recordFailure = source.kind === 'workflow' ? resourceFailures.timeline : resourceFailures.evidence
   const requestFailure = failure ?? recordFailure
@@ -37,6 +39,24 @@ export function IncidentSourcePanel({ source, focusOnOpen, onClose }: { source: 
     guidance={detail ? getGuidance(detail) : null} notice={loading ? '사고를 불러오는 중입니다…' : undefined}
     failure={requestFailure} retry={!loading && (error || recordFailure) ? refresh : undefined}
     focusOnOpen={focusOnOpen} onClose={onClose} />
+}
+
+function CodexEvidenceRecord({ record }: { record: CodexSource }) {
+  const fields = Object.entries(record.fields).filter(([, value]) => value != null && value !== '')
+  const primary = fields.filter(([key]) => !key.endsWith('Uri') || key === 'evidenceSourceRecordUri')
+  const metadata = fields.filter(([key]) => key.endsWith('Uri') && key !== 'evidenceSourceRecordUri')
+  const rows = (items: typeof fields) => items.map(([key, value]) => (
+    <div key={key}>
+      <dt>{key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (initial) => initial.toUpperCase())}</dt>
+      <dd>{typeof value === 'object' ? <pre>{JSON.stringify(value, null, 2)}</pre>
+        : typeof value === 'string' && /status$|^(stagelabel|confidencestate|assignedteam)$/.test(key.toLowerCase()) ? koreanValue(value) : String(value)}</dd>
+    </div>
+  ))
+  return <>
+    <p className="source-identifier">{record.id}</p>
+    <dl className="recovery-source-facts">{rows(primary)}</dl>
+    {metadata.length ? <details><summary>Source metadata</summary><dl className="recovery-source-facts">{rows(metadata)}</dl></details> : null}
+  </>
 }
 
 export function RecoverySourcePanel({ source, simulation, detail, notice, failure, retry, semantic, guidance, focusOnOpen, onClose }: Props) {
@@ -48,7 +68,7 @@ export function RecoverySourcePanel({ source, simulation, detail, notice, failur
     if (focusOnOpen) heading.current?.focus({ preventScroll: true })
   }, [source, focusOnOpen])
 
-  const title = source.kind === 'simulation-evidence' ? 'Source evidence' : source.kind === 'case' ? 'Recovery case'
+  const title = source.kind === 'codex-evidence' ? source.record.label : source.kind === 'simulation-evidence' ? 'Source evidence' : source.kind === 'case' ? 'Recovery case'
     : source.kind === 'validation' ? 'Validation record'
       : source.kind === 'work-order' ? 'Work order' : source.kind === 'workflow' ? 'Workflow record' : 'Runbook section'
   const params = new URLSearchParams()
@@ -56,7 +76,7 @@ export function RecoverySourcePanel({ source, simulation, detail, notice, failur
   if (revision) params.set('revision', revision)
   if (source.kind === 'validation') params.set('tab', 'evidence')
   else if (source.kind === 'work-order' || source.kind === 'workflow') params.set('tab', 'recovery')
-  const fullCaseUrl = source.kind === 'runbook' || source.kind === 'simulation-evidence' ? null
+  const fullCaseUrl = source.kind === 'runbook' || source.kind === 'simulation-evidence' || source.kind === 'codex-evidence' ? null
     : `/recovery-cases/${encodeURIComponent(source.incidentId)}${params.size ? `?${params}` : ''}`
 
   return (
@@ -71,7 +91,9 @@ export function RecoverySourcePanel({ source, simulation, detail, notice, failur
         </div>
       </header>
       <div className="recovery-source-content">
-        {source.kind === 'simulation-evidence' ? (
+        {source.kind === 'codex-evidence' ? (
+          <CodexEvidenceRecord record={source.record} />
+        ) : source.kind === 'simulation-evidence' ? (
           <><p className="source-identifier">{source.record.id}</p><SimulationEvidenceDetails record={source.record} /></>
       ) : source.kind === 'runbook' ? <RunbookExcerpt source={source} /> : retry ? (
           <RecoveryRequestFailure message="사고 근거를 조회할 수 없습니다." failure={failure} interactionId={source.interactionId} retry={retry} />

@@ -14,13 +14,13 @@
 
 ### 2. Recovery Chat에서 복구 판단과 근거를 확인
 
-“INC-001 이거 복구된 거야, 아직 안 된 거야?”라고 물으면 아직 정상 운영으로 복구되지 않았다고 답합니다. 첫 A/B 전원 검증에 실패해 시설 전기팀의 재검증 결과를 기다리는 이유를 바로 설명하고, 복구 차단 상태와 기록된 **지연 1시간**을 함께 표시합니다. “왜 1시간 지연됐어?”라고 이어서 물으면 UPS A 출력 상실로 랙의 A측 입력을 확인할 수 없었던 기록과 재검증·서명 순서를 볼 수 있습니다. 같은 답변에서 런북 `RB-UPS-RECOVERY-001` v1.0.0 §2의 기준 1시간과 단계 경과 2시간을 비교할 수 있고, `VAL-001`을 선택하면 오른쪽에 검증 기록이 열립니다.
+[Codex 모드](#codex-cli로-recovery-chat-실행하기)에서 “INC-001 이거 복구된 거야, 아직 안 된 거야?”라고 묻고, “왜 1시간 지연됐어? 지금 누가 뭘 확인해야 돼?”라고 이어서 묻습니다. Codex는 두 번째 질문도 같은 사고로 해석합니다. 백엔드가 조회한 검증 기록, 작업지시, 런북을 근거로 복구 차단 상태와 지연 원인, 재검증·서명 순서를 설명합니다. 답변의 `VAL-001`을 선택하면 오른쪽에 A측 전원 입력 상실이 기록된 검증 원문이 열립니다.
 
 [![Recovery Chat에서 복구 여부와 지연 이유를 묻고 VAL-001 검증 기록을 보는 화면](docs/assets/recovery-chat-preview.jpg)](docs/assets/recovery-chat-preview.jpg)
 
 ### 3. Shift Handoff에서 다음 근무조에 인계
 
-첫 답변의 **Open handoff**를 누르면 같은 판단 시점의 인수인계가 열립니다. **Next check**에서 시설 전기팀의 재검증, Site Reliability의 서명, 운영팀의 경보·안정성 확인을 봅니다. 각 항목의 근거 ID와 **As of**의 판단 시각을 확인한 뒤 **Copy handoff**로 인계 요약을 복사할 수 있습니다.
+**Recovery Queue**에서 `INC-001` 상세를 열면 **Shift Handoff**를 확인할 수 있습니다. 기본 데모 채팅에서는 첫 답변의 **Open handoff**로 같은 판단 시점의 인수인계를 직접 열 수 있습니다. **Next check**에서 시설 전기팀의 재검증, Site Reliability의 서명, 운영팀의 경보·안정성 확인을 봅니다. 각 항목의 근거 ID와 **As of**의 판단 시각을 확인한 뒤 **Copy handoff**로 인계 요약을 복사할 수 있습니다.
 
 [![Shift Handoff에서 남은 확인, 담당 역할, 판단 시각과 검증 근거를 보는 화면](docs/assets/follow-up-detail-preview.jpg)](docs/assets/follow-up-detail-preview.jpg)
 
@@ -99,3 +99,25 @@ UPS 전용 실행에서는 UPS A 출력 상실 사고의 기록을 수동으로 
 | `UPS_MODE=automatic` | 수동 진행 명령 없이 기록이 차례로 반영되는 과정 확인 |
 
 별도 송신기로 UPS 경보를 보내는 시험과 냉각·검증 충돌을 포함한 혼합 데이터 실행은 각각의 재현 절차에서 확인할 수 있습니다. [외부 UPS 경보 수신](docs/06_verification_plan.md#외부-ups-경보-수신) · [혼합 데이터 실행](docs/10_operational_case_study.md#별도-합성-데이터-실행)
+
+### Codex CLI로 Recovery Chat 실행하기
+
+로그인된 Codex CLI를 사용할 수 있는 호스트에서 Kotlin API와 프런트엔드를 실행합니다. 합성 데이터가 적재된 Fuseki 주소를 사용합니다. Kotlin 서비스 빌드에는 JDK 17과 Gradle이 필요합니다.
+
+```bash
+codex login status
+gradle -p semantic-service installDist
+DCAI_RECOVERY_CODEX_CLI="$(command -v codex)" \
+DCAI_FUSEKI_DATASET_URL=http://127.0.0.1:3030/infrastructure \
+semantic-service/build/install/dcai-semantic-service/bin/dcai-semantic-service \
+  --serve-private-query-endpoint --private-endpoint-port=18091
+```
+
+별도 터미널에서 다음을 실행합니다.
+
+```bash
+cd frontend
+VITE_RECOVERY_CODEX_CHAT=true VITE_SEMANTIC_API_BASE_URL=http://127.0.0.1:18091 npm run dev
+```
+
+Recovery Chat에서 “INC-001 이거 복구된 거야?”라고 물은 뒤 “왜 1시간 지연됐어?”라고 이어서 묻습니다. 질문 해석과 한국어 답변 생성은 Codex CLI가 맡고, 사고 기록과 런북 조회는 Kotlin API에서 처리합니다. 인용을 열면 해당 응답에 사용한 기록을 볼 수 있습니다. 기존 Compose 데모는 규칙 기반 조회로 실행되며, Codex 모드는 위의 호스트 실행에서 명시적으로 켭니다.

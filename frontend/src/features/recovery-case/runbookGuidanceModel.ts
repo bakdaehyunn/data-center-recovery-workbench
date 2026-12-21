@@ -19,10 +19,9 @@ type Runbook = {
 
 export const runbookDemoIncidentId = 'INC-GEN-SCN-20260611'
 
-const assignments: Record<string, { id: string; version: string } | undefined> = {
-  [runbookDemoIncidentId]: { id: 'RB-RECOVERY-001', version: '1.0.0' },
-  'INC-001': { id: 'RB-UPS-RECOVERY-001', version: '1.0.0' },
-}
+const assignments: Record<string, { id: string; version: string } | undefined> = Object.fromEntries(
+  authoredRunbooks.flatMap(({ id, version, incidentIds }) => incidentIds.map((incidentId) => [incidentId, { id, version }])),
+)
 
 const runbooks = authoredRunbooks as readonly Runbook[]
 

@@ -14,6 +14,7 @@ dependencies {
     implementation("org.apache.jena:jena-arq:5.6.0")
     implementation("org.apache.jena:jena-shacl:5.6.0")
     implementation("redis.clients:jedis:7.2.0")
+    implementation("com.google.code.gson:gson:2.13.2")
     testImplementation(kotlin("test-junit5"))
 }
 

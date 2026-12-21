@@ -69,6 +69,9 @@ object PrivateSemanticEndpointComposition {
         val legacyWrites = upsSimulation == null && sharedUpsRevisions == null
         val readiness = sharedUpsRevisions?.let { it::ready } ?: FusekiReadiness(fusekiConfig)::status
         return PrivateSemanticQueryEndpointServer(endpoint, actionEndpoint.takeIf { legacyWrites },
-            aiGovernanceEndpoint.takeIf { legacyWrites }, config, readiness, log, upsSimulation, sharedUpsRevisions, cache)
+            aiGovernanceEndpoint.takeIf { legacyWrites }, config, readiness, log, upsSimulation, sharedUpsRevisions, cache,
+            codexChat = cacheEnvironment["DCAI_RECOVERY_CODEX_CLI"]?.takeIf(String::isNotBlank)?.let {
+                it to repoRoot.resolve("frontend/src/features/recovery-case/runbooks.ko-KR.json")
+            })
     }
 }

@@ -170,7 +170,7 @@ function NextActions({ simulation, detail, onOpen }: {
   const signoffPending = signoff && signoff.state !== 'SATISFIED' && simulation?.status !== 'UNKNOWN'
     && (!simulation?.alarmSource || simulation.alarmSource.status === 'CURRENT')
   const cite = (source: RecoverySource) => {
-    const label = source.kind === 'simulation-evidence' ? source.record.id : source.kind === 'runbook'
+    const label = source.kind === 'simulation-evidence' || source.kind === 'codex-evidence' ? source.record.id : source.kind === 'runbook'
       ? `${source.documentId} v${source.version} §${source.sectionId}` : 'id' in source ? source.id : source.incidentId
     return <button className="chat-citation" type="button" onClick={(event) => onOpen(event, source)}>{label}</button>
   }

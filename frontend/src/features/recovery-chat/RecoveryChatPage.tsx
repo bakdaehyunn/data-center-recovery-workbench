@@ -16,16 +16,23 @@ import { IncidentSourcePanel, RecoverySourcePanel, type RecoverySource } from '.
 import { UrgentQueueAnswer } from './UrgentQueueAnswer'
 import { IncidentRecoveryAnswer, type CaseSnapshot } from './IncidentRecoveryAnswer'
 import { buildTurn, type Turn } from './recoveryChatIntent'
+import { askCodexRecovery, codexChatEnabled, codexReadiness, type CodexReply } from './codexRecoveryChat'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 
 const urgentQuestion = '지금 우선 확인할 사고는 뭐야?'
 const upsExampleQuestion = 'INC-001 이거 복구된 거야, 아직 안 된 거야?'
+type ChatTurn = (Turn | { question: string; kind: 'codex'; reply?: CodexReply }) & { interactionId: string }
+
 export function RecoveryChatPage() {
-  const [turns, setTurns] = useState<(Turn & { interactionId: string })[]>([])
+  const [turns, setTurns] = useState<ChatTurn[]>([])
   const [draft, setDraft] = useState('')
   const [source, setSource] = useState<(RecoverySource & { automatic?: { snapshot?: CaseSnapshot } }) | null>(null)
   const [focusSource, setFocusSource] = useState(false)
   const sourceTrigger = useRef<HTMLElement | null>(null)
+  const request = useRef<AbortController | null>(null)
+  const lastCodex = useRef<{ incidentId: string; revision?: string } | null>(null)
+  const [askingCodex, setAskingCodex] = useState(false)
+  useEffect(() => () => request.current?.abort(), [])
   const questionInput = useRef<HTMLInputElement>(null)
   const latestTurn = useRef<HTMLElement | null>(null)
   const [params] = useSearchParams()
@@ -56,6 +63,34 @@ export function RecoveryChatPage() {
   }, [])
 
   const ask = (question: string, example = false) => {
+    if (request.current) return
+    if (codexChatEnabled && !example) {
+      const controller = new AbortController()
+      request.current = controller
+      setAskingCodex(true)
+      const interactionId = crypto.randomUUID()
+      const prior = lastCodex.current
+      setTurns((previous) => [...previous, { kind: 'codex', question, interactionId }])
+      void askCodexRecovery({
+        question,
+        incidentId: activeCase,
+        revision: activeCase === selectedIncident ? selectedRevision : undefined,
+        snapshotId: activeCase === selectedIncident ? selectedSnapshot : undefined,
+        priorRevision: prior?.incidentId === activeCase ? prior?.revision : undefined,
+        history: turns.slice(-6).map((turn) => turn.question),
+      }, controller.signal).catch((): CodexReply => ({ status: 'unavailable' })).then((reply) => {
+        if (controller.signal.aborted) return
+        if (reply.status === 'answered') {
+          setActiveIncident(reply.incidentId)
+          lastCodex.current = { incidentId: reply.incidentId, revision: reply.facts.revision }
+        }
+        setTurns((previous) => previous.map((turn) => turn.interactionId === interactionId ? { kind: 'codex', question, interactionId, reply } : turn))
+      }).finally(() => {
+        if (request.current === controller) request.current = null
+        if (!controller.signal.aborted) setAskingCodex(false)
+      })
+      return
+    }
     const intent: Turn = example ? { question, kind: 'example' } : buildTurn(question, activeCase)
     const turn = { ...intent, interactionId: crypto.randomUUID() }
     if ('incidentId' in turn) setActiveIncident(turn.incidentId)
@@ -96,7 +131,10 @@ export function RecoveryChatPage() {
                 <article key={turn.interactionId} ref={index === turns.length - 1 ? latestTurn : undefined}>
                   <p className="runbook-question">{question}</p>
                   <div className="runbook-answer">
-                    {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id, revision) => {
+                    {kind === 'codex' && turn.kind === 'codex' && turn.reply?.status !== 'queue' ? (
+                      <CodexAnswer reply={turn.reply} onOpen={openSource} />
+                    ) : null}
+                    {kind === 'queue' || kind === 'incident' || (turn.kind === 'codex' && turn.reply?.status === 'queue') ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id, revision) => {
                       sourceTrigger.current = button
                       setActiveIncident(id)
                       setFocusSource(true)
@@ -119,10 +157,10 @@ export function RecoveryChatPage() {
             setDraft('')
           }}>
             <input ref={questionInput} aria-label="Ask about recovery" placeholder="복구 상태나 다음 확인을 물어보세요" maxLength={500} value={draft} onChange={(event) => setDraft(event.target.value)} />
-            <button className="button primary" type="submit" disabled={!draft.trim()}><ArrowUp size={16} aria-hidden="true" /> Send</button>
+            <button className="button primary" type="submit" disabled={!draft.trim() || askingCodex}><ArrowUp size={16} aria-hidden="true" /> Send</button>
           </form>
         </section>
-        {source?.kind === 'runbook' || source?.kind === 'simulation-evidence' ? (
+        {source?.kind === 'runbook' || source?.kind === 'simulation-evidence' || source?.kind === 'codex-evidence' ? (
           <RecoverySourcePanel source={source} detail={null} semantic={null} guidance={null} focusOnOpen={focusSource} onClose={() => setSource(null)} />
         ) : source?.kind === 'case' && source.automatic ? (
           <RecoverySourcePanel source={source} detail={source.automatic.snapshot?.detail ?? null}
@@ -138,6 +176,32 @@ export function RecoveryChatPage() {
       </div>
     </AppShell>
   )
+}
+
+function CodexAnswer({ reply, onOpen }: {
+  reply?: CodexReply
+  onOpen: (event: MouseEvent<HTMLButtonElement>, source: RecoverySource) => void
+}) {
+  if (!reply) return <p role="status">사고 기록을 조회하고 Codex로 답변을 작성하고 있습니다…</p>
+  if (reply.status === 'clarify') return <p>어떤 사고인지 확인할 수 없습니다. 사고 번호를 입력하거나 대기 목록에서 선택하세요.</p>
+  if (reply.status === 'event-unavailable') return <p>질문에 나온 단계 기록을 확인할 수 없습니다. 사고의 작업 이력을 확인해 주세요.</p>
+  const citations = reply.sources?.length ? (
+    <div className="chat-citation-list">
+      {reply.sources.map((record) => (
+        <button key={record.id} className="chat-citation" type="button" onClick={(event) => onOpen(event, { kind: 'codex-evidence', record })}>{record.id}</button>
+      ))}
+    </div>
+  ) : null
+  if (reply.status !== 'answered') return <>
+    <p>{reply.status === 'busy' ? 'Codex가 다른 질문을 처리 중입니다. 잠시 후 다시 질문해 주세요.' : 'Codex 답변을 생성하거나 검증하지 못했습니다.'}</p>
+    {reply.facts ? <p>기록된 상태 · {codexReadiness(reply.facts.readiness)}</p> : null}
+    {citations}
+  </>
+  return <>
+    {reply.answer.split(/\n+/).filter(Boolean).map((line, index) => <p key={index}>{line}</p>)}
+    <p className="runbook-record">{reply.incidentId} · {codexReadiness(reply.facts.readiness)}{reply.facts.asOf ? ` · As of ${reply.facts.asOf}` : ''}</p>
+    {citations}
+  </>
 }
 
 function RunbookExampleAnswer({ question, interactionId, openSource }: {

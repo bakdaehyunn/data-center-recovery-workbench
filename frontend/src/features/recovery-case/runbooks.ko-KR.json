@@ -1,6 +1,7 @@
 [
   {
     "id": "RB-RECOVERY-001",
+    "incidentIds": ["INC-GEN-SCN-20260611"],
     "version": "1.0.0",
     "title": "복구 검증 및 서명 런북 (합성)",
     "sections": [
@@ -24,6 +25,7 @@
   },
   {
     "id": "RB-UPS-RECOVERY-001",
+    "incidentIds": ["INC-001"],
     "version": "1.0.0",
     "title": "UPS 복구 검증 런북 (합성)",
     "sections": [],
