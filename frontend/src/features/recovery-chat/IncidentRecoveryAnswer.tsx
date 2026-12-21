@@ -49,7 +49,7 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, revis
   if (simulation && (topic === 'readiness' || topic === 'recovery')) {
     const next = recoveryChatNextChecks(detail, simulation)[0]
     return <>
-      <SimulationDecision review={simulation} onEvidence={(record, event) => onOpen(event, { kind: 'simulation-evidence', record })} />
+      <SimulationDecision chatSummary review={simulation} onEvidence={(record, event) => onOpen(event, { kind: 'simulation-evidence', record })} />
       {next ? <p><strong>Next check</strong> · {next.owner ? `${koreanValue(next.owner)} · ` : ''}{next.label}</p> : null}
       {recordedDelay}
       <Link className="button secondary" to={handoffPath(simulation)}>Open handoff</Link>
@@ -87,10 +87,11 @@ export function IncidentRecoveryAnswer({ incidentId, topic, interactionId, revis
 
   return (
     <>
-      <p><strong>{incidentId} · {detail.restore_readiness.status === 'NOT_READY' ? '정상 운영 복귀가 차단돼 있습니다.'
+      <p><strong>{incidentId} · {detail.restore_readiness.status === 'NOT_READY' ? '아직 정상 운영으로 복구되지 않았습니다.'
         : detail.restore_readiness.status === 'READY' ? '복구를 검토할 수 있습니다. 최종 승인 기록은 확인되지 않습니다.'
           : '현재 기록으로는 정상 운영 복귀 여부를 확인할 수 없습니다.'}</strong></p>
       {detail.restore_readiness.summary ? <EvidenceText source={detail.restore_readiness.summary} /> : null}
+      <p className="runbook-record">Recovery status · {koreanValue(detail.restore_readiness.status)}</p>
       <button className="chat-citation" type="button" onClick={(event) => openCitation(event, { kind: 'case', incidentId, tab: 'overview' })}>Recorded readiness · {incidentId}</button>
       {evidenceAvailable ? <NextActions simulation={null} detail={detail} onOpen={openCitation} /> : <p>연결된 근거가 확인되지 않아 담당자와 다음 조치를 판단할 수 없습니다.</p>}
       {recordedDelay}

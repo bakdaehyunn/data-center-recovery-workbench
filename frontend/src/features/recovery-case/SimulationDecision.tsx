@@ -20,7 +20,7 @@ function gateDescription(gate: SimulationReview['gates'][number], review: Simula
   return gate.state === 'SATISFIED' ? '경보 해소와 수리 후 전원 안정성이 확인됐습니다.' : '운영팀이 경보 해소와 전원 안정성을 확인해야 합니다.'
 }
 
-export function SimulationDecision({ review, onEvidence }: { review: SimulationReview; onEvidence?: (record: SimulationEvidence, event: MouseEvent<HTMLButtonElement>) => void }) {
+export function SimulationDecision({ review, onEvidence, chatSummary = false }: { review: SimulationReview; chatSummary?: boolean; onEvidence?: (record: SimulationEvidence, event: MouseEvent<HTMLButtonElement>) => void }) {
   function cite(id: string) {
     const record = review.evidence.find((item) => item.id === id)
     if (!record) return <span>{id}</span>
@@ -28,16 +28,32 @@ export function SimulationDecision({ review, onEvidence }: { review: SimulationR
       : <details><summary>{id}</summary><SimulationEvidenceDetails record={record} /></details>
   }
 
+  const current = review.status !== 'UNKNOWN' && review.validationSource.status === 'CURRENT'
+    && (!review.alarmSource || review.alarmSource.status === 'CURRENT')
+  const blocker = current && !review.approvalId ? review.gates.find((gate) => gate.state !== 'SATISFIED') : undefined
+  const verdict = !current ? '현재 기록만으로는 복구됐는지 확인할 수 없습니다.'
+    : review.approvalId ? '기록상 정상 운영 복귀가 승인됐습니다.'
+      : '아직 정상 운영으로 복구되지 않았습니다.'
+  const reason = blocker?.key === 'validation' && blocker.state === 'BLOCKED'
+    ? '첫 A/B 전원 검증에 실패했고, 재검증 통과 결과를 기다리고 있습니다.'
+    : blocker?.key === 'signoff' ? 'A/B 전원 재검증은 통과했지만, 사이트 신뢰성팀의 작업지시 서명이 아직 완료되지 않았습니다.'
+      : blocker ? gateDescription(blocker, review)
+        : current && !review.approvalId ? '최종 복구 승인 기록을 기다리고 있습니다.' : null
+
   return (
     <section aria-label="Ingested recovery decision">
-      <p><strong>{simulationHeadline(review)}</strong></p>
+      {chatSummary ? <>
+        <p><strong>{verdict}</strong></p>
+        {reason ? <p>{reason} {blocker?.evidenceId ? cite(blocker.evidenceId) : null}</p> : null}
+        <p className="runbook-record">Recovery status · {simulationHeadline(review)}</p>
+      </> : <p><strong>{simulationHeadline(review)}</strong></p>}
       {review.validationSource.status !== 'CURRENT' ? <p>시설 검증 원천 연결이 중단됐습니다. <strong>Last successful sync</strong> · {review.validationSource.lastSuccessAt}</p> : null}
       <SimulationAlarmSource review={review} />
       <p className="runbook-record">{review.completed ? 'Scenario snapshot' : 'As of'} · {review.asOf}</p>
       {review.sharedRevision ? <p className="runbook-record">Revision · {review.revision}</p> : null}
       {review.approvalId ? <div><strong>Approval</strong> · {cite(review.approvalId)}</div> : null}
       <dl className="recovery-source-facts">
-        {review.gates.map((gate) => (
+        {review.gates.filter((gate) => !chatSummary || gate !== blocker).map((gate) => (
           <div key={gate.key}><dt>{labels[gate.key]}</dt><dd>
             {gateDescription(gate, review)} {gate.evidenceId ? cite(gate.evidenceId) : null}
           </dd></div>
