@@ -41,7 +41,6 @@ import { OperationalText } from '../../components/OperationalText'
 import { koreanAsset, koreanRecord, koreanDateTime, koreanDuration, koreanEvidence, koreanValue } from '../../utils/recoveryContent'
 import { actionAvailability, buildActionSubmission, type ActionInputValues } from './actionUtils'
 import { useRecoveryCase } from './useRecoveryCase'
-import { hasRunbookAssignment } from './runbookGuidanceModel'
 import { caseTabSearchParams, keyboardCaseTab, recoveryCaseTabs, resolveCaseTab, type CaseTab } from './recoveryCaseTabs'
 
 export function RecoveryCasePage() {
@@ -117,7 +116,7 @@ function RecoveryCaseWorkspace() {
                         sourceTrigger.current = event.currentTarget
                         setSource({ revision: simulation.revision, record })
                       }} />
-                    <RecoveryCaseOverview detail={detail} semantic={semantic} showChatLink condensed />
+                    <RecoveryCaseOverview detail={detail} semantic={semantic} showChatLink chatRevision={historicalRevision} chatSnapshot={requestedSnapshot ?? undefined} condensed />
                   </div>
                   {activeSource ? <HandoffEvidencePanel record={activeSource} onClose={() => {
                     setSource(undefined)
@@ -163,15 +162,18 @@ function CaseHeader({ detail, onBack, onRefresh, loading, condensed }: { detail:
   )
 }
 
-export function RecoveryCaseOverview({ detail, semantic, showChatLink = false, condensed = false }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null; showChatLink?: boolean; condensed?: boolean }) {
+export function RecoveryCaseOverview({ detail, semantic, showChatLink = false, chatRevision, chatSnapshot, condensed = false }: { detail: RequestDetail; semantic: Partial<RequestSemanticContext> | null; showChatLink?: boolean; chatRevision?: string; chatSnapshot?: string; condensed?: boolean }) {
   const row = detail.request
+  const chatParams = new URLSearchParams({ incident: row.incident_id })
+  if (chatRevision) chatParams.set('revision', chatRevision)
+  if (chatSnapshot) chatParams.set('snapshot', chatSnapshot)
   return (
     <div className="workspace-stack">
       {!condensed ? <section className="decision-brief">
         <div className="decision-main"><span className="eyebrow">Operational brief</span><h2 title={row.request_title}>{koreanRecord(row.request_title) ?? row.request_number}</h2><OperationalText source={detail.restore_readiness.summary ?? row.reason_summary} /></div>
         <div className="decision-callout"><span>Decision now</span><OperationalText source={row.recommended_action} /><small>현재 차단 요인, 영향 범위, 근거 상태를 반영한 우선 조치입니다.</small></div>
       </section> : null}
-      {showChatLink && hasRunbookAssignment(row.incident_id) ? <Link className="button secondary case-chat-link" to="/">Open Recovery Chat</Link> : null}
+      {showChatLink ? <Link className="button secondary case-chat-link" to={`/?${chatParams}`}>Open Recovery Chat</Link> : null}
       {showChatLink && row.incident_id === 'INC-001' ? <Link className="button secondary case-chat-link" to="/recovery-replay?incident=INC-001">Replay INC-001 recovery</Link> : null}
       {!condensed ? <section className="case-metrics four">
         <Metric label="Stage" value={koreanValue(row.current_stage)} detail={`이 단계 경과 · ${koreanDuration(row.hours_in_current_stage)}`} tone="critical" icon={<Clock3 size={17} />} />

@@ -1,6 +1,6 @@
 import { ArrowUp, Download } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { LoadingState } from '../../components/ui'
 import { EvidenceText } from './EvidenceText'
@@ -15,35 +15,11 @@ import {
 import { IncidentSourcePanel, RecoverySourcePanel, type RecoverySource } from './RecoverySourcePanel'
 import { UrgentQueueAnswer } from './UrgentQueueAnswer'
 import { IncidentRecoveryAnswer, type CaseSnapshot } from './IncidentRecoveryAnswer'
+import { buildTurn, type Turn } from './recoveryChatIntent'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 
 const urgentQuestion = '지금 우선 확인할 사고는 뭐야?'
-const upsExampleQuestion = 'UPS A 고장으로 GPU 랙이 단일 전원으로 운영 중이야. INC-001 복구가 어디서 막혔어?'
-type Turn = { question: string; kind: 'queue' | 'example' | 'unscoped' }
-  | { question: string; kind: 'incident' | 'recovery' | 'elapsed' | 'delay' | 'readiness'; incidentId: string }
-
-function buildTurn(question: string, previous?: Turn): Turn {
-  // Accept the separators people often use when typing an incident number.
-  const reference = question.match(/(?:\binc|ㅏ\s*nc)[\s_-]+([a-z0-9]+(?:[-_][a-z0-9]+)*)/i)
-  const incidentId = reference ? `INC-${reference[1].replaceAll('_', '-').toUpperCase()}` : null
-  if (incidentId === runbookDemoIncidentId) return { question, kind: 'example' }
-  const asksAboutElapsedTime = /얼마나|몇\s*(시간|분|일)|경과\s*시간|how long|elapsed/i.test(question)
-    && !/보통|평균|예상|걸릴|usually|typically|estimate/i.test(question)
-  const activeIncident = incidentId ?? (previous && 'incidentId' in previous ? previous.incidentId : null)
-  const asksAboutReadiness = /복구\s*(?:해도|해도\s*될|해도\s*괜찮|가능|승인)|재가동\s*(?:해도|가능)|정상\s*운영(?:으로)?\s*(?:복귀|돌아|돌려)|서명\s*(?:됐|상태|완료)|재검증\s*(?:결과|통과)|(?:can|should)\s+(?:we|i)\s+(?:recover|restore|restart)|ready\s+(?:to|for)\s+(?:restore|recovery)|sign.?off status|revalidation result/i.test(question)
-  if (asksAboutReadiness && activeIncident) return { question, kind: 'readiness', incidentId: activeIncident }
-  const asksAboutDelay = /지연|늦었|늦어|delay|overdue/i.test(question) && /왜|원인|이유|기준|why|cause|reason|threshold/i.test(question)
-  if (asksAboutDelay && activeIncident) return { question, kind: 'delay', incidentId: activeIncident }
-  if (asksAboutElapsedTime && activeIncident) return { question, kind: 'elapsed', incidentId: activeIncident }
-  const asksAboutRecovery = /막히|막혔|막힌|막혀|누가|담당|해야|다음|조치|검증|근거|where.*(?:stuck|blocked)|blocker|who|owner|next|action|evidence/i.test(question)
-  if (asksAboutRecovery && incidentId) return { question, kind: 'recovery', incidentId }
-  if (incidentId) return { question, kind: 'incident', incidentId }
-  if (asksAboutRecovery && activeIncident) return { question, kind: 'recovery', incidentId: activeIncident }
-  if (/(시급|긴급|우선\s*확인|우선순위|급한|urgent|priorit|critical)/i.test(question)
-    && (previous?.kind !== 'example' || /(케이스|사고들|목록|대기열|\bcases\b|\bincidents\b|\bqueue\b)/i.test(question))) return { question, kind: 'queue' }
-  return { question, kind: previous?.kind === 'example' ? 'example' : 'unscoped' }
-}
-
+const upsExampleQuestion = 'INC-001 이거 복구된 거야, 아직 안 된 거야?'
 export function RecoveryChatPage() {
   const [turns, setTurns] = useState<(Turn & { interactionId: string })[]>([])
   const [draft, setDraft] = useState('')
@@ -52,7 +28,12 @@ export function RecoveryChatPage() {
   const sourceTrigger = useRef<HTMLElement | null>(null)
   const questionInput = useRef<HTMLInputElement>(null)
   const latestTurn = useRef<HTMLElement | null>(null)
-  const latest = turns.at(-1)
+  const [params] = useSearchParams()
+  const selectedIncident = params.get('incident') ?? undefined
+  const selectedRevision = params.get('revision') ?? undefined
+  const selectedSnapshot = params.get('snapshot') ?? undefined
+  const [activeIncident, setActiveIncident] = useState<string>()
+  const activeCase = activeIncident ?? selectedIncident
 
   useEffect(() => {
     latestTurn.current?.scrollIntoView({ block: 'nearest' })
@@ -74,8 +55,11 @@ export function RecoveryChatPage() {
       : current)
   }, [])
 
-  const ask = (question: string) => {
-    const turn = { ...buildTurn(question, latest), interactionId: crypto.randomUUID() }
+  const ask = (question: string, example = false) => {
+    const intent: Turn = example ? { question, kind: 'example' } : buildTurn(question, activeCase)
+    const turn = { ...intent, interactionId: crypto.randomUUID() }
+    if ('incidentId' in turn) setActiveIncident(turn.incidentId)
+    if (turn.kind === 'example') setActiveIncident(runbookDemoIncidentId)
     setTurns((previous) => [...previous, turn])
     const caseToOpen = 'incidentId' in turn && turn.kind !== 'incident' ? turn.incidentId : turn.kind === 'example' ? runbookDemoIncidentId : null
     if (caseToOpen && window.matchMedia('(min-width: 1001px)').matches) {
@@ -101,6 +85,7 @@ export function RecoveryChatPage() {
               <h2>What do you need to check?</h2>
               <button type="button" className="button secondary" onClick={() => ask(urgentQuestion)}>{urgentQuestion}</button>
               <button type="button" className="button secondary" onClick={() => ask(upsExampleQuestion)}>Example · UPS A 장애로 GPU 랙이 B측 전원으로만 가동</button>
+              <button type="button" className="button secondary" onClick={() => ask('왜 복구가 차단됐고 누가 다음을 확인해야 해?', true)}>Runbook example</button>
               <Link className="button secondary" to="/recovery-replay?incident=INC-001">Replay UPS failure recovery</Link>
             </div>
           ) : null}
@@ -113,10 +98,12 @@ export function RecoveryChatPage() {
                   <div className="runbook-answer">
                     {kind === 'queue' || kind === 'incident' ? <UrgentQueueAnswer interactionId={turn.interactionId} incidentId={turn.kind === 'incident' ? turn.incidentId : undefined} onOpen={(button, id, revision) => {
                       sourceTrigger.current = button
+                      setActiveIncident(id)
                       setFocusSource(true)
                       setSource({ kind: 'case', incidentId: id, tab: 'overview', interactionId: crypto.randomUUID(), revision })
                     }} /> : null}
-                    {'incidentId' in turn && turn.kind !== 'incident' ? <IncidentRecoveryAnswer interactionId={turn.interactionId} incidentId={turn.incidentId} topic={turn.kind} onOpen={openSource} onCaseSnapshot={onCaseSnapshot} /> : null}
+                    {'incidentId' in turn && turn.kind !== 'incident' ? <IncidentRecoveryAnswer interactionId={turn.interactionId} incidentId={turn.incidentId} topic={turn.kind} revision={turn.incidentId === selectedIncident ? selectedRevision : undefined} snapshotId={turn.incidentId === selectedIncident ? selectedSnapshot : undefined} onOpen={openSource} onCaseSnapshot={onCaseSnapshot} /> : null}
+                    {kind === 'needs-incident' ? <p>어떤 사고인지 알려주세요. 사고 번호를 입력하거나 목록에서 사고를 선택할 수 있습니다.</p> : null}
                     {kind === 'unscoped' ? <p>우선 확인할 사고를 물어보거나 <button className="chat-citation" type="button" onClick={() => ask(upsExampleQuestion)}>UPS 장애 예시</button>를 열어 보세요.</p> : null}
                     {kind === 'example' ? <RunbookExampleAnswer question={question} interactionId={turn.interactionId} openSource={openSource} /> : null}
                   </div>
@@ -142,6 +129,9 @@ export function RecoveryChatPage() {
             simulation={source.automatic.snapshot?.simulation} semantic={source.automatic.snapshot?.semantic ?? null}
             guidance={null} notice={source.automatic.snapshot ? undefined : '사고를 불러오는 중입니다…'}
             focusOnOpen={focusSource} onClose={() => setSource(null)} />
+        ) : source?.snapshot ? (
+          <RecoverySourcePanel source={source} detail={source.snapshot.detail} simulation={source.snapshot.simulation} semantic={source.snapshot.semantic}
+            guidance={null} focusOnOpen={focusSource} onClose={() => setSource(null)} />
         ) : source ? (
           <IncidentSourcePanel key={source.interactionId} source={source} focusOnOpen={focusSource} onClose={() => setSource(null)} />
         ) : null}

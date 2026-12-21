@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { koreanDateTime } from '../../utils/recoveryContent'
 import type { SemanticRequestError } from '../../semanticQueryClient'
+import type { CaseSnapshot } from './IncidentRecoveryAnswer'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
 import { koreanRecord, koreanHours, koreanValue } from '../recovery-case'
@@ -13,7 +14,7 @@ export type RecoverySource = (
   | { kind: 'validation' | 'work-order' | 'workflow'; incidentId: string; id: string }
   | { kind: 'simulation-evidence'; record: SimulationEvidence }
   | ({ kind: 'runbook' } & RunbookCitation)
-) & { interactionId?: string; revision?: string }
+) & { interactionId?: string; revision?: string; snapshot?: CaseSnapshot }
 
 type Props = {
   source: RecoverySource

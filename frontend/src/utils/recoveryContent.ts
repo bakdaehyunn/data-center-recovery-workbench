@@ -1,5 +1,3 @@
-// Translations of the versioned demo records. Match source text so a changed
-// record never inherits a translation of an earlier version.
 // Records written in Korean are displayed verbatim. Other originals remain available as evidence.
 export function koreanRecord(source: string) {
   return /[가-힣]/.test(source) ? source : null
@@ -14,6 +12,7 @@ const displayValues = new Map([
   ['CRITICAL', '최우선'], ['HIGH', '높음'], ['MEDIUM', '보통'], ['LOW', '낮음'],
   ['SITE RELIABILITY', '사이트 신뢰성팀'], ['FACILITIES ELECTRICAL', '시설 전기팀'],
   ['DATA CENTER OPERATIONS', '데이터센터 운영팀'], ['VALIDATION OWNER', '검증 담당자'],
+  ['FIELD OPERATIONS', '현장 운영팀'], ['INCIDENT COMMAND', '사고 대응 지휘팀'],
   ['YEONSU KIM, FACILITIES ELECTRICAL (SYNTHETIC)', '김연수 · 시설 전기팀 (합성)'],
   ['JIHOON LEE, SITE RELIABILITY (SYNTHETIC)', '이지훈 · 사이트 신뢰성팀 (합성)'],
   ['SEOYEON PARK, RECOVERY APPROVER (SYNTHETIC)', '박서연 · 복구 승인 담당자 (합성)'],
