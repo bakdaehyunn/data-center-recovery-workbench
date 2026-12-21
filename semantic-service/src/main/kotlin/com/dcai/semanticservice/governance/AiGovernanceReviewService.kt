@@ -371,7 +371,7 @@ class AiGovernanceReviewService(
             actorId = request.actorId,
             requestedAt = request.reviewedAt.plusMillis(1),
             incidentUri = proposalFacts.incidentUri,
-            actionReason = "Human approved AI proposal ${proposalFacts.proposalId}: ${request.reviewReason}",
+            actionReason = "운영자가 AI 제안 ${proposalFacts.proposalId}을 승인했습니다. 검토 사유 · ${request.reviewReason}",
             sourceRecordUri = proposalFacts.sourceRecordUri,
             restoreReadinessFindingUri = if (actionType == OntologyActionType.ACKNOWLEDGE_RESTORE_BLOCKER) {
                 proposalFacts.supportingEvidenceUri

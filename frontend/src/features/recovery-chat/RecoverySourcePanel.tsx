@@ -5,7 +5,7 @@ import { koreanDateTime } from '../../utils/recoveryContent'
 import type { SemanticRequestError } from '../../semanticQueryClient'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
-import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
+import { koreanRecord, koreanHours, koreanValue } from '../recovery-case'
 import { buildRunbookGuidance, getRunbookExcerpt, RecoveryCaseOverview, useRecoveryCase, SimulationDecision, SimulationEvidenceDetails, type SimulationEvidence, type AvailableGuidance, type RequestDetail, type RequestSemanticContext, type RunbookCitation } from '../recovery-case'
 
 export type RecoverySource = (
@@ -123,8 +123,8 @@ function RunbookExcerpt({ source }: { source: RunbookCitation }) {
   return (
     <>
       <p className="source-identifier">{source.documentId} v{source.version} §{source.sectionId}</p>
-      <p>{koreanContent(excerpt.title) ?? excerpt.title}</p>
-      <h3>{koreanContent(excerpt.heading) ?? excerpt.heading}</h3>
+      <p>{koreanRecord(excerpt.title) ?? excerpt.title}</p>
+      <h3>{koreanRecord(excerpt.heading) ?? excerpt.heading}</h3>
       <EvidenceText source={excerpt.text} />
       {excerpt.role ? <p>Responsible role · {koreanValue(excerpt.role)}</p> : null}
     </>

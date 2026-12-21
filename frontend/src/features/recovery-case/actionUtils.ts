@@ -18,14 +18,14 @@ function target(action: OntologyActionAffordance, role: string) {
 
 export function actionAvailability(action: OntologyActionAffordance) {
   if (action.status !== 'AVAILABLE_FOR_LOCAL_AUDIT') {
-    return { available: false, reason: action.disabled_reasons[0] ?? 'The backend action contract marks this action as disabled.' }
+    return { available: false, reason: action.disabled_reasons[0] ?? '백엔드 조치 규칙에서 이 작업을 비활성화했습니다.' }
   }
-  if (!supportedActions.has(action.action_id)) return { available: false, reason: 'This action is informational in the current local workflow.' }
-  if (!action.incident_uri || !action.source_record_uri) return { available: false, reason: 'Required incident provenance is missing.' }
-  if (action.action_id === 'AcknowledgeRestoreBlocker' && !target(action, 'RestoreReadinessFinding')) return { available: false, reason: 'Restore-readiness evidence is missing.' }
-  if (action.action_id === 'AssignEvidenceReview' && !target(action, 'TrustFinding')) return { available: false, reason: 'Trust-finding evidence is missing.' }
-  if (action.action_id === 'RecordValidationReview' && !target(action, 'ValidationEvidence')) return { available: false, reason: 'Validation evidence is missing.' }
-  return { available: true, reason: 'Creates an audited local request only; no operational system is mutated.' }
+  if (!supportedActions.has(action.action_id)) return { available: false, reason: '현재 로컬 흐름에서 이 조치는 참고용입니다.' }
+  if (!action.incident_uri || !action.source_record_uri) return { available: false, reason: '필수 사고 출처가 누락됐습니다.' }
+  if (action.action_id === 'AcknowledgeRestoreBlocker' && !target(action, 'RestoreReadinessFinding')) return { available: false, reason: '복구 준비 판단 근거가 누락됐습니다.' }
+  if (action.action_id === 'AssignEvidenceReview' && !target(action, 'TrustFinding')) return { available: false, reason: '신뢰도 판단 근거가 누락됐습니다.' }
+  if (action.action_id === 'RecordValidationReview' && !target(action, 'ValidationEvidence')) return { available: false, reason: '검증 근거가 누락됐습니다.' }
+  return { available: true, reason: '감사 대상인 로컬 요청을 생성합니다. 운영 시스템에는 쓰지 않습니다.' }
 }
 
 export function buildActionSubmission(action: OntologyActionAffordance, values: ActionInputValues): OntologyActionSubmission | null {

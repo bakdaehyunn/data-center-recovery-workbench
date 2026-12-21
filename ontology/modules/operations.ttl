@@ -110,6 +110,10 @@ dcai:hasRepeatFailureAssetCount rdf:type owl:DatatypeProperty ;
 dcai:hasEngineerAssignmentDelayHours rdf:type owl:DatatypeProperty ;
   rdfs:domain dcai:FollowUpQueueItem ;
   rdfs:range xsd:decimal .
+dcai:hasRecoveryReadinessStatus rdf:type owl:DatatypeProperty ;
+  rdfs:domain dcai:RestoreReadinessFinding ;
+  rdfs:range xsd:string .
+
 dcai:hasFindingSummary rdf:type owl:DatatypeProperty ;
   rdfs:domain dcai:DerivedFact ;
   rdfs:range xsd:string .

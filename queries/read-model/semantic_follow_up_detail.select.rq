@@ -22,6 +22,7 @@ SELECT
   ?blockerSummary
   ?restoreReadiness
   ?restoreReadinessSummary
+  ?restoreReadinessStatus
   ?trustFinding
   ?trustSummary
   ?priorityRank
@@ -68,12 +69,13 @@ WHERE {
 
     ?zone dcai:hasIdentifier ?zoneId .
 
+    OPTIONAL { ?incident rdfs:label ?sourceIncidentTitle . }
     OPTIONAL { ?stage rdfs:label ?stageLabel . }
     OPTIONAL {
       ?queueItem a dcai:FollowUpQueueItem ;
         dcai:queueItemForIncident ?incident .
       OPTIONAL { ?queueItem dcai:hasPriorityRank ?priorityRank . }
-      OPTIONAL { ?queueItem dcai:hasRequestTitle ?requestTitle . }
+      OPTIONAL { ?queueItem dcai:hasRequestTitle ?queueTitle . }
       OPTIONAL { ?queueItem dcai:hasCurrentStatus ?currentStatus . }
       OPTIONAL { ?queueItem dcai:hoursInCurrentStage ?hoursInCurrentStage . }
       OPTIONAL { ?queueItem dcai:neededByAt ?neededByAt . }
@@ -110,6 +112,7 @@ WHERE {
       OPTIONAL { ?impact dcai:vendorEtaAt ?vendorEtaAt . }
       OPTIONAL { ?impact dcai:hasVendorState ?vendorStatus . }
     }
+    BIND(COALESCE(?sourceIncidentTitle, ?queueTitle) AS ?requestTitle)
   }
   OPTIONAL {
     GRAPH ?reasoningGraph {
@@ -132,6 +135,7 @@ WHERE {
       ?restoreReadiness a dcai:RestoreReadinessFinding ;
         prov:wasDerivedFrom ?incident ;
         dcai:hasFindingSummary ?restoreReadinessSummary .
+      OPTIONAL { ?restoreReadiness dcai:hasRecoveryReadinessStatus ?restoreReadinessStatus . }
     }
     FILTER(STRSTARTS(STR(?reasoningGraph), "urn:dcai:graph:fixture:canonical:") || STRSTARTS(STR(?reasoningGraph), "urn:dcai:graph:reasoning:"))
   }

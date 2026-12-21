@@ -3,12 +3,12 @@ package com.dcai.semanticservice.actions
 import java.nio.file.Path
 import java.time.Instant
 import java.util.Properties
-import kotlin.io.path.inputStream
+import kotlin.io.path.reader
 
 class OntologyActionRequestLoader {
     fun load(path: Path): OntologyActionRequest {
         val properties = Properties()
-        path.inputStream().use(properties::load)
+        path.reader(Charsets.UTF_8).use(properties::load)
         require(properties.required("format") == FORMAT) {
             "Unsupported ontology action request format: ${properties.getProperty("format")}"
         }

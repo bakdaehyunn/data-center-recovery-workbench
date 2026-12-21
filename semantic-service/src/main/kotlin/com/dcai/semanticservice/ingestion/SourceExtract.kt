@@ -78,6 +78,7 @@ data class IncidentSourceRecord(
     val currentStageId: String,
     val currentStageLabel: String,
     val lifecycleState: IncidentLifecycleState? = null,
+    val title: String? = null,
 ) : SourceRecordIdentity
 
 enum class IncidentLifecycleState(val id: String) {

@@ -30,7 +30,7 @@ internal data class UpsAlarm(
         val cleared = version == 2
         return RecoveryEvent.Alarm(
             ReplayEvidence(if (cleared) UPS_ALARM_CLEARED else UPS_ALARM_ACTIVE, EvidenceKind.TELEMETRY, occurredAt,
-                UPS_ALARM_SOURCE, if (cleared) "UPS A alarm cleared" else "UPS A output loss alarm", raw),
+                UPS_ALARM_SOURCE, if (cleared) "UPS A 출력 상실 경보 해소" else "UPS A 출력 상실 경보", raw),
             cleared,
         )
     }

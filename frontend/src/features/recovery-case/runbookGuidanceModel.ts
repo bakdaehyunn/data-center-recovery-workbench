@@ -1,3 +1,4 @@
+import authoredRunbooks from './runbooks.ko-KR.json'
 import type { RequestDetail } from './recoveryCaseModel'
 import { koreanHours, koreanValue } from '../../utils/recoveryContent'
 
@@ -23,41 +24,7 @@ const assignments: Record<string, { id: string; version: string } | undefined> =
   'INC-001': { id: 'RB-UPS-RECOVERY-001', version: '1.0.0' },
 }
 
-const runbooks: Runbook[] = [{
-  id: 'RB-RECOVERY-001',
-  version: '1.0.0',
-  title: 'Recovery validation and signoff (synthetic)',
-  sections: [
-    {
-      id: '2',
-      heading: 'Final validation record',
-      evidenceKind: 'validation',
-      matchStatus: 'missing-final-validation',
-      role: 'Validation owner',
-      instruction: 'Confirm that the final validation result is recorded against this incident before proceeding to signoff.',
-    },
-    {
-      id: '3',
-      heading: 'Work-order signoff',
-      evidenceKind: 'work-order',
-      matchStatus: 'awaiting-signoff',
-      role: 'Site Reliability',
-      instruction: 'Review the final validation record, then confirm the signoff status on the assigned work order.',
-    },
-  ],
-}, {
-  id: 'RB-UPS-RECOVERY-001',
-  version: '1.0.0',
-  title: 'UPS recovery validation (synthetic)',
-  sections: [],
-  stagePolicies: [{
-    id: '2',
-    heading: 'UPS recovery validation threshold',
-    stage: 'VALIDATION',
-    thresholdHours: 1,
-    text: 'Allow 60 minutes from entry into the Validation stage. Record any time beyond 60 minutes as stage delay. Use the incident’s validation and work-order records to identify the reason for any hold.',
-  }],
-}]
+const runbooks = authoredRunbooks as readonly Runbook[]
 
 export type RunbookCitation = { documentId: string; version: string; sectionId: string; heading: string }
 

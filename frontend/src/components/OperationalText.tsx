@@ -1,11 +1,11 @@
-import { koreanContent } from '../utils/recoveryContent'
+import { koreanRecord } from '../utils/recoveryContent'
 
 export function OperationalText({ source, className }: { source: string; className?: string }) {
-  const translated = koreanContent(source)
+  const record = koreanRecord(source)
   return (
     <div className={className ? `operational-text ${className}` : 'operational-text'}>
-      <span lang="ko">{translated ?? '한국어 번역이 등록되지 않았습니다.'}</span>
-      {translated !== source ? <details><summary>Original text</summary><span>{source}</span></details> : null}
+      <span lang="ko">{record ?? '한국어 기록이 제공되지 않았습니다.'}</span>
+      {record !== source ? <details><summary>Original text</summary><span>{source}</span></details> : null}
     </div>
   )
 }

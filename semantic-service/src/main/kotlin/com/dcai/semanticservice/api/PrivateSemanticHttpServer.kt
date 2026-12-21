@@ -209,7 +209,8 @@ class PrivateSemanticQueryEndpointServer(
         val visible = records.map {
             val record = it as? Map<*, *>
             if (record?.get("incidentId") == "INC-001" && record.containsKey("restoreReadinessSummary")) {
-                record + ("restoreReadinessSummary" to "UPS 경보 원천을 확인할 수 없어 현재 복구 판단을 유보합니다.")
+                record + mapOf("restoreReadinessSummary" to "UPS 경보 원천을 확인할 수 없어 현재 복구 판단을 유보합니다.",
+                    "restoreReadinessStatus" to "UNKNOWN")
             } else it
         }
         return result.copy(payload = result.payload + ("records" to visible))

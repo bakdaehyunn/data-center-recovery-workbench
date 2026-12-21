@@ -46,6 +46,7 @@ export type SemanticFollowUpDetailRecord = SemanticFollowUpQueueRecord & {
   blockerSummary?: string
   restoreReadinessUri?: string
   restoreReadinessSummary?: string
+  restoreReadinessStatus?: 'READY' | 'NOT_READY' | 'UNKNOWN'
   trustFindingUri?: string
   trustSummary?: string
   redundancyState?: string
@@ -208,7 +209,7 @@ function mapFollowUp(record: SemanticFollowUpQueueRecord, detail?: SemanticFollo
     vendor_status: vendorStatus,
     impact_confidence_status: detail?.trustFindingUri ? 'WARNING' : detail?.impactUri ? 'TRUSTED' : 'UNKNOWN',
     impact_trust_issue_count: trustIssueCount,
-    restore_readiness_status: restoreReadinessStatusFor(detail?.restoreReadinessSummary),
+    restore_readiness_status: detail?.restoreReadinessStatus ?? 'UNKNOWN',
     restore_readiness_summary: detail?.restoreReadinessSummary ?? null,
     dependency_roles: unique(dependencies.map(({ dependencyRole }) => dependencyRole)),
     dependency_path_ids: unique(dependencies.map(({ pathId }) => pathId).filter(Boolean) as string[]),
@@ -245,11 +246,3 @@ export function canonicalStage(value: string) {
 export function humanize(value: string) { return lastSegment(value).replace(/[_-]+/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase()) }
 export function lastSegment(value: string) { return value.split(/[/#:]/).filter(Boolean).at(-1) ?? value }
 export function unique(values: string[]) { return [...new Set(values)] }
-
-function restoreReadinessStatusFor(summary?: string): string {
-  if (!summary || summary.includes('현재 복구 판단을 유보')) return 'UNKNOWN'
-  const normalized = summary.toLowerCase()
-  if (normalized.includes('not ready') || normalized.includes('blocked')) return 'NOT_READY'
-  if (normalized.includes('ready for review') || normalized.includes('ready')) return 'READY'
-  return 'REVIEW'
-}

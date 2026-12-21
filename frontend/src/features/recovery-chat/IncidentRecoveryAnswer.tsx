@@ -2,7 +2,7 @@ import { useEffect, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { RecoveryRequestFailure } from './RecoveryRequestFailure'
 import { EvidenceText } from './EvidenceText'
-import { koreanContent, koreanHours, koreanValue } from '../recovery-case'
+import { koreanRecord, koreanHours, koreanValue } from '../recovery-case'
 import { buildRunbookGuidance, getRunbookStagePolicy, handoffPath, SimulationDecision, useRecoveryCase, type RequestDetail } from '../recovery-case'
 import type { RecoverySource } from './RecoverySourcePanel'
 
@@ -195,5 +195,5 @@ function DelayEvidence({ detail, workflowId, hasThreshold, evidenceLoaded, onOpe
 }
 
 function note(source: string) {
-  return koreanContent(source) ?? '자세한 내용은 연결된 원문에서 확인할 수 있습니다.'
+  return koreanRecord(source) ?? '자세한 내용은 연결된 원문에서 확인할 수 있습니다.'
 }

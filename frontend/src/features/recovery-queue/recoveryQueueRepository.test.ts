@@ -24,6 +24,15 @@ describe('recovery queue mapping', () => {
     expect(titled.request_title).toBe('UPS A failure')
   })
 
+  it('reads the decision code independently of the Korean explanation', () => {
+    const message = '전원 안정성 확인이 아직 남아 있습니다.'
+    const [item] = buildFollowUps([coreRecord], [{
+      ...coreRecord, restoreReadinessStatus: 'NOT_READY', restoreReadinessSummary: message,
+    }])
+    expect(item.restore_readiness_status).toBe('NOT_READY')
+    expect(item.restore_readiness_summary).toBe(message)
+  })
+
   it('keeps absent operational metrics unknown instead of fabricating zeroes', () => {
     const [item] = buildFollowUps([coreRecord], [])
 

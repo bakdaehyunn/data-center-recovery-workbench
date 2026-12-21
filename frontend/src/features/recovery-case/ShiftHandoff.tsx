@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { koreanAsset, koreanContent, koreanValue } from '../../utils/recoveryContent'
+import { koreanAsset, koreanRecord, koreanValue } from '../../utils/recoveryContent'
 import type { RequestDetail } from './recoveryCaseModel'
 import { SimulationEvidenceDetails } from './SimulationDecision'
 import { handoffNextChecks, handoffPath, loadSimulationReview, simulationHeadline, type SimulationEvidence, type SimulationReview } from '../../simulationReview'
@@ -18,7 +18,7 @@ function handoffContent(detail: RequestDetail, review: SimulationReview) {
   const row = detail.request
   const records = new Map(review.evidence.map((record) => [record.id, record]))
   const incidentRecord = records.get(review.incidentId)
-  const title = koreanContent(incidentRecord?.title ?? '') || row.request_number
+  const title = koreanRecord(incidentRecord?.title ?? '') || row.request_number
   const impact = [
     koreanAsset(row.asset_id),
     koreanAsset(row.zone_id),
@@ -76,7 +76,7 @@ export function ShiftHandoff({ detail, review, historical, onEvidence, onRefresh
         `${historical ? '조회한 시점의 기록' : '복사 시 확인한 판단'} · ${simulationHeadline(snapshot)}`,
         `영향 · ${data.impact || '미기록'}`,
         ...data.sourceStatus,
-        ...data.verified.map((record) => `확인 · ${koreanContent(record.title) ?? record.title} (${record.id})`),
+        ...data.verified.map((record) => `확인 · ${koreanRecord(record.title) ?? record.title} (${record.id})`),
         ...data.next.map((item) => `다음 확인 · ${item.label} 담당 ${item.owner ? koreanValue(item.owner) : '미기록'}${item.evidenceId ? ` (${item.evidenceId})` : ''}`),
         snapshot.approvalId ? `승인 · ${snapshot.approvalId}` : null,
         `런북 · ${snapshot.policyId}`,
@@ -102,7 +102,7 @@ export function ShiftHandoff({ detail, review, historical, onEvidence, onRefresh
         <div><dt>Recovery status</dt><dd><strong>{simulationHeadline(shown)}</strong> {shown.approvalId ? citation(shown.approvalId) : null}</dd></div>
         <div><dt>Impact</dt><dd>{impact || '미기록'} {incidentRecord ? citation(incidentRecord.id) : null}</dd></div>
         <div><dt>Next check</dt><dd>{next.length ? <ol>{next.map((item) => <li key={item.label}>{item.label} <span>· Owner · {item.owner ? koreanValue(item.owner) : '미기록'}</span> {item.evidenceId ? citation(item.evidenceId) : null}</li>)}</ol> : '현재 승인 기록에 남은 복구 확인 항목이 없습니다.'}</dd></div>
-        <div><dt>Last verified</dt><dd>{verified.length ? <ul>{verified.map((record) => <li key={record.id}>{koreanContent(record.title) ?? record.title} {citation(record.id)}</li>)}</ul> : '충족된 복구 확인 기록이 없습니다.'}</dd></div>
+        <div><dt>Last verified</dt><dd>{verified.length ? <ul>{verified.map((record) => <li key={record.id}>{koreanRecord(record.title) ?? record.title} {citation(record.id)}</li>)}</ul> : '충족된 복구 확인 기록이 없습니다.'}</dd></div>
         <div><dt>As of</dt><dd>{shown.asOf} <span className="runbook-record">· Revision · {shown.revision}</span></dd></div>
         <div><dt>Source status</dt><dd>{sourceStatus.map((line) => <div key={line}>{line}</div>)}</dd></div>
         <div><dt>Runbook</dt><dd>{citation(shown.policyId)}</dd></div>

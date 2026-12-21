@@ -261,6 +261,8 @@ class QueryResultShaper(
                     blockerSummary = row.optional("blockerSummary"),
                     restoreReadinessUri = row.optional("restoreReadiness"),
                     restoreReadinessSummary = row.optional("restoreReadinessSummary"),
+                    restoreReadinessStatus = row.optional("restoreReadinessStatus")
+                        ?: legacyReadinessStatus(row.optional("restoreReadinessSummary")),
                     trustFindingUri = row.optional("trustFinding"),
                     trustSummary = row.optional("trustSummary"),
                     priorityRank = row.optionalInt("priorityRank"),
@@ -1021,4 +1023,12 @@ class QueryResultShaper(
     private fun Map<String, String>.optionalBoolean(key: String): Boolean? {
         return optional(key)?.toBooleanStrictOrNull()
     }
+}
+
+// Earlier published graphs carry the verdict only in the English summary.
+private fun legacyReadinessStatus(summary: String?): String? = when {
+    summary == null -> null
+    Regex("(?i)^Restore readiness for .+?: not ready(?:[;.]|$)").containsMatchIn(summary) -> "NOT_READY"
+    Regex("(?i)^Restore readiness for .+?: ready for review(?:[;.]|$)").containsMatchIn(summary) -> "READY"
+    else -> "UNKNOWN"
 }

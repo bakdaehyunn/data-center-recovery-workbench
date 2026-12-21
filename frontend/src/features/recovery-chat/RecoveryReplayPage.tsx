@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { ErrorState, LoadingState, StatusBadge } from '../../components/ui'
 import { EvidenceText } from './EvidenceText'
-import { koreanContent, koreanValue } from '../recovery-case'
+import { koreanRecord, koreanValue } from '../recovery-case'
 import { SEMANTIC_API_BASE_URL } from '../../semanticRuntimeConfig'
 
 type Evidence = { id: string; kind: string; title: string; actor: string; at: string; original: string }
@@ -16,10 +16,6 @@ const gateLabels = { validation: 'Revalidation', signoff: 'Work-order signoff', 
 const evidenceLabels: Record<string, string> = { INCIDENT: 'Incident record', VALIDATION: 'Validation record', SIGNOFF: 'Work-order record', TELEMETRY: 'Operational check', POLICY: 'Runbook', APPROVAL: 'Approval record' }
 const gateStates = { BLOCKED: '차단', MISSING: '확인 필요', SATISFIED: '충족' }
 const reviewStates = { BLOCKED: '복구 차단', NEEDS_REVIEW: '확인 필요', READY_FOR_REVIEW: '복구 검토 가능' }
-const operationsLabels: Record<string, string> = {
-  'UPS A alarm clearance pending': 'UPS A 경보 해소 확인 대기',
-  'Post-repair observation pending': '수리 후 A/B 전원 안정성 확인 대기',
-}
 const replayTime = new Intl.DateTimeFormat('ko-KR', {
   year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short',
 })
@@ -113,7 +109,7 @@ function ReplayCase({ incidentId }: { incidentId: string }) {
       <header className="replay-page-header">
         <Link className="chat-citation" to="/recovery-replay"><ArrowLeft size={15} aria-hidden="true" /> Case studies</Link>
         <h1>Recovery Replay</h1>
-        <StatusBadge label="Synthetic replay" tone="neutral" />
+        <StatusBadge label="합성 재생" tone="neutral" />
         {replay ? <h2>{replay.title}</h2> : null}
         <p>{replay ? `${replay.incidentId} · GPU Hall A 전원 장애의 수리, 검증, 정상 운영 복귀 승인 과정을 재생합니다.` : '복구 판단과 단계별 근거를 비교합니다.'}</p>
       </header>
@@ -132,12 +128,12 @@ function ReplayCase({ incidentId }: { incidentId: string }) {
           </div>
           <ol className="replay-steps" aria-label="Replay stages">
             {replay.steps.map((item, position) => (
-              <li key={item.id}><button type="button" className="button secondary" aria-current={position === index ? 'step' : undefined} onClick={() => selectStep(position)}>{item.id}. {koreanContent(item.title) ?? '재생 단계'}</button></li>
+              <li key={item.id}><button type="button" className="button secondary" aria-current={position === index ? 'step' : undefined} onClick={() => selectStep(position)}>{item.id}. {koreanRecord(item.title) ?? '재생 단계'}</button></li>
             ))}
           </ol>
           <div className={`recovery-chat-layout${showEvidence && evidence ? ' replay-has-evidence' : ''}`}>
             <section className="workspace-section replay-answer" aria-label="Recovery answer" aria-live="polite">
-              <p className="runbook-question">{koreanContent(step.question) ?? '이 단계의 복구 상태를 확인합니다.'}</p>
+              <p className="runbook-question">{koreanRecord(step.question) ?? '이 단계의 복구 상태를 확인합니다.'}</p>
               <p className="runbook-record">As of · <time dateTime={step.asOf}>{replayTime.format(new Date(step.asOf))}</time></p>
               <div className="replay-verdict">
                 <h2>{step.approvalId ? '최종 복구 승인 기록 확인' : reviewStates[step.status]}</h2>
@@ -151,7 +147,7 @@ function ReplayCase({ incidentId }: { incidentId: string }) {
                     <dd>
                       <StatusBadge label={gateStates[gate.state]} tone={gate.state === 'BLOCKED' ? 'critical' : gate.state === 'SATISFIED' ? 'success' : 'warning'} />
                       <span> · {koreanValue(gate.owner)}</span>
-                      {gate.openConditions.length ? <p>{gate.openConditions.map((condition) => operationsLabels[condition] ?? condition).join(' · ')}</p> : null}
+                      {gate.openConditions.length ? <p>{gate.openConditions.map((condition) => koreanRecord(condition) ?? '한국어 기록 미제공').join(' · ')}</p> : null}
                       {gate.evidenceId ? <button className="chat-citation" type="button" onClick={() => gate.evidenceId && openEvidence(gate.evidenceId)}>{gate.evidenceId} · Evidence</button> : <p>연결된 근거 기록 없음</p>}
                     </dd>
                   </div>
@@ -169,7 +165,7 @@ function ReplayCase({ incidentId }: { incidentId: string }) {
                 <div className="recovery-source-content">
                   <p className="source-identifier">{evidence.id}</p>
                   <p>{evidenceLabels[evidence.kind]} · <time dateTime={evidence.at}>{replayTime.format(new Date(evidence.at))}</time></p>
-                  <h3>{koreanContent(evidence.title) ?? evidence.title}</h3>
+                  <h3>{koreanRecord(evidence.title) ?? evidence.title}</h3>
                   <EvidenceText source={evidence.original} />
                   <p>Recorded by · {koreanValue(evidence.actor)}</p>
                 </div>

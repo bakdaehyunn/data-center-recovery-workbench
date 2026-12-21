@@ -76,6 +76,7 @@ class RecordedSourceConnectorSimulationLoader {
                 currentStageId = row.required("currentStageId"),
                 currentStageLabel = row.required("currentStageLabel"),
                 lifecycleState = row.enumOptional<IncidentLifecycleState>("lifecycleState"),
+                title = row.optional("title"),
             )
         }
         val dependencies = context.loadRecords("dependencies.csv", "edgeId") { row ->

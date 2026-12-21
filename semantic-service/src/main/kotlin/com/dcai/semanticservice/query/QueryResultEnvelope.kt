@@ -249,6 +249,7 @@ data class FollowUpDetailRecord(
     val blockerSummary: String? = null,
     val restoreReadinessUri: String? = null,
     val restoreReadinessSummary: String? = null,
+    val restoreReadinessStatus: String? = null,
     val trustFindingUri: String? = null,
     val trustSummary: String? = null,
     val priorityRank: Int? = null,

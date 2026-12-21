@@ -1,7 +1,7 @@
-import { koreanContent } from '../recovery-case'
+import { koreanRecord } from '../recovery-case'
 
 export function EvidenceText({ source }: { source: string }) {
-  const content = koreanContent(source)
+  const content = koreanRecord(source)
   return (
     <>
       {content ? <p lang="ko">{content}</p> : <p lang="ko">연결된 원문을 확인하세요.</p>}

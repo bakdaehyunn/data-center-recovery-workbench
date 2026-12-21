@@ -141,6 +141,7 @@ class SourceExtractRdfMapper {
             val incident = incident(record.incidentId)
             canonicalModel.add(incident, RDF.type, Dcai.InfrastructureIncident)
             canonicalModel.add(incident, Dcai.hasIdentifier, record.incidentId)
+            record.title?.let { canonicalModel.add(incident, RDFS.label, it) }
             canonicalModel.add(incident, Dcai.affectsAsset, asset(record.assetId))
             canonicalModel.add(incident, Dcai.hasCurrentStage, stage)
             record.lifecycleState?.let {

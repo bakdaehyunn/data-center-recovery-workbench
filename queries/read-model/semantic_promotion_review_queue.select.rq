@@ -21,72 +21,65 @@ SELECT
   ?evidenceSummary
   ?actionStatus
   ?disabledReason
-  (COUNT(DISTINCT ?incident) AS ?incidentCount)
-  (COUNT(DISTINCT ?asset) AS ?assetCount)
-  (COUNT(DISTINCT ?sourceRecord) AS ?sourceRecordCount)
-  (COUNT(DISTINCT ?promotionActivity) AS ?activityCount)
-  (COUNT(DISTINCT ?generatedFact) AS ?generatedFactCount)
+  ?incidentCount
+  ?assetCount
+  ?sourceRecordCount
+  ?activityCount
+  ?generatedFactCount
   ?prioritySortOrder
 WHERE {
-  GRAPH ?canonicalGraph {
-    ?incident rdf:type dcai:InfrastructureIncident ;
-      dcai:hasIdentifier ?incidentId ;
-      dcai:affectsAsset ?asset ;
-      prov:wasDerivedFrom ?sourceRecord .
+  {
+    SELECT ?canonicalGraph
+      (COUNT(DISTINCT ?incident) AS ?incidentCount)
+      (COUNT(DISTINCT ?asset) AS ?assetCount)
+      (COUNT(DISTINCT ?sourceRecord) AS ?sourceRecordCount)
+    WHERE {
+      GRAPH ?canonicalGraph {
+        ?incident rdf:type dcai:InfrastructureIncident ;
+          dcai:hasIdentifier ?incidentId ;
+          dcai:affectsAsset ?asset ;
+          prov:wasDerivedFrom ?sourceRecord .
+      }
+      FILTER(STRSTARTS(STR(?canonicalGraph), "urn:dcai:graph:fixture:canonical:") || STRSTARTS(STR(?canonicalGraph), "urn:dcai:graph:canonical:"))
+    }
+    GROUP BY ?canonicalGraph
   }
-  FILTER(STRSTARTS(STR(?canonicalGraph), "urn:dcai:graph:fixture:canonical:") || STRSTARTS(STR(?canonicalGraph), "urn:dcai:graph:canonical:"))
 
   BIND(IF(STRSTARTS(STR(?canonicalGraph), "urn:dcai:graph:canonical:"), STRAFTER(STR(?canonicalGraph), "urn:dcai:graph:canonical:"), STRAFTER(STR(?canonicalGraph), "urn:dcai:graph:fixture:canonical:")) AS ?releaseId)
   BIND(IF(STRSTARTS(STR(?canonicalGraph), "urn:dcai:graph:canonical:"), IRI(CONCAT("urn:dcai:graph:source:", ?releaseId)), IRI(CONCAT("urn:dcai:graph:fixture:source:", ?releaseId))) AS ?sourceGraph)
   BIND(IF(STRSTARTS(STR(?canonicalGraph), "urn:dcai:graph:canonical:"), IRI(CONCAT("urn:dcai:graph:provenance:", ?releaseId)), IRI(CONCAT("urn:dcai:graph:fixture:canonical:", ?releaseId))) AS ?provenanceGraph)
 
   OPTIONAL {
-    GRAPH ?provenanceGraph {
-      ?promotionActivity rdf:type dcai:PromotionActivity ;
-        dcai:hasIdentifier ?releaseId .
-      OPTIONAL { ?promotionActivity prov:generated ?generatedFact . }
+    SELECT ?provenanceGraph ?releaseId
+      (COUNT(DISTINCT ?promotionActivity) AS ?activities)
+      (COUNT(DISTINCT ?generatedFact) AS ?facts)
+    WHERE {
+      GRAPH ?provenanceGraph {
+        ?promotionActivity rdf:type dcai:PromotionActivity ;
+          dcai:hasIdentifier ?releaseId .
+        OPTIONAL { ?promotionActivity prov:generated ?generatedFact . }
+      }
+      FILTER(STRSTARTS(STR(?provenanceGraph), "urn:dcai:graph:provenance:") || STRSTARTS(STR(?provenanceGraph), "urn:dcai:graph:fixture:canonical:"))
     }
+    GROUP BY ?provenanceGraph ?releaseId
   }
-  OPTIONAL {
-    GRAPH ?sourceGraph {
-      ?sourceRecord rdf:type dcai:SourceRecord .
-    }
-  }
+  BIND(COALESCE(?activities, 0) AS ?activityCount)
+  BIND(COALESCE(?facts, 0) AS ?generatedFactCount)
 
   BIND(?canonicalGraph AS ?graph)
   BIND(CONCAT("promotion-batch:", ?releaseId) AS ?queueId)
   BIND("promotion-batch" AS ?queueKind)
   BIND("ApprovePromotionBatch" AS ?reviewActionId)
-  BIND("Review promotion batch" AS ?reviewActionLabel)
+  BIND("데이터 반영 배치 검토" AS ?reviewActionLabel)
   BIND("READ_ONLY_REVIEW" AS ?reviewStatus)
   BIND(STR(?canonicalGraph) AS ?targetUri)
   BIND("CanonicalGraphRelease" AS ?targetType)
   BIND(?releaseId AS ?targetLabel)
   BIND("" AS ?reasoningAuditGraph)
   BIND("" AS ?reasoningGraph)
-  BIND("Canonical/source/provenance graph batch is available for lifecycle review." AS ?evidenceSummary)
+  BIND("표준·원천·출처 그래프 배치를 검토할 수 있습니다." AS ?evidenceSummary)
   BIND("DISABLED" AS ?actionStatus)
-  BIND("Approval remains internal-only; no browser write endpoint, actor policy, or promotion-decision transaction is exposed." AS ?disabledReason)
+  BIND("반영 승인은 내부에서 처리합니다. 브라우저에서 승인할 수 없습니다." AS ?disabledReason)
   BIND(200 AS ?prioritySortOrder)
 }
-GROUP BY
-  ?graph
-  ?queueId
-  ?queueKind
-  ?reviewActionId
-  ?reviewActionLabel
-  ?reviewStatus
-  ?targetUri
-  ?targetType
-  ?targetLabel
-  ?releaseId
-  ?sourceGraph
-  ?canonicalGraph
-  ?provenanceGraph
-  ?reasoningAuditGraph
-  ?reasoningGraph
-  ?evidenceSummary
-  ?actionStatus
-  ?disabledReason
-  ?prioritySortOrder
 ORDER BY ?prioritySortOrder ?releaseId

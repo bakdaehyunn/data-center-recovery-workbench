@@ -57,7 +57,7 @@ class ReasoningModelBuilder {
                                 "urn:dcai:reasoning:dependency-exposure:${encode(incident.uri)}:${encode(edge.uri)}",
                             )
                             output.add(finding, RDF.type, Dcai.DependencyImpactFinding)
-                            output.add(finding, Dcai.hasFindingSummary, "Dependency exposure from ${asset.localNameOrUri()} through ${dependency.localNameOrUri()}")
+                            output.add(finding, Dcai.hasFindingSummary, "${asset.localNameOrUri()}의 의존 경로 노출 · ${dependency.localNameOrUri()}")
                             output.add(finding, Prov.wasDerivedFrom, incident)
                             output.add(finding, Prov.wasDerivedFrom, path)
                             output.add(finding, Prov.wasGeneratedBy, activity)
@@ -93,7 +93,7 @@ class ReasoningModelBuilder {
                                 "urn:dcai:reasoning:blast-radius:${encode(incident.uri)}:${encode(edge.uri)}",
                             )
                             output.add(finding, RDF.type, Dcai.BlastRadiusFinding)
-                            output.add(finding, Dcai.hasFindingSummary, "Blast radius from ${asset.localNameOrUri()} to ${downstream.localNameOrUri()}")
+                            output.add(finding, Dcai.hasFindingSummary, "${asset.localNameOrUri()}에서 ${downstream.localNameOrUri()}까지 영향 범위")
                             output.add(finding, Prov.wasDerivedFrom, incident)
                             output.add(finding, Prov.wasDerivedFrom, path)
                             output.add(finding, Prov.wasGeneratedBy, activity)
@@ -124,7 +124,7 @@ class ReasoningModelBuilder {
                 "urn:dcai:reasoning:recovery-blocker:${encode(incident.uri)}",
             )
             output.add(finding, RDF.type, Dcai.RecoveryBlocker)
-            output.add(finding, Dcai.hasFindingSummary, "Recovery blocker for ${incident.localNameOrUri()}: ${signals.joinToString(separator = "; ") { it.summary }}")
+            output.add(finding, Dcai.hasFindingSummary, "${incident.localNameOrUri()} 복구 차단 사유 · ${signals.joinToString(separator = " / ") { it.summary }}")
             output.add(finding, Prov.wasDerivedFrom, incident)
             output.add(finding, Prov.wasGeneratedBy, activity)
             output.add(activity, Prov.used, incident)
@@ -153,12 +153,13 @@ class ReasoningModelBuilder {
                     "urn:dcai:reasoning:restore-readiness:${encode(incident.uri)}",
                 )
                 val summary = if (signals.isEmpty()) {
-                    "Restore readiness for ${incident.localNameOrUri()}: ready for review; no active blocker, stale evidence, telemetry alert, or unsupported impact claim detected."
+                    "${incident.localNameOrUri()} 복구 준비 상태 · 복구 검토 가능. 현재 차단 요인, 오래된 근거, 원격 측정 경보, 근거 없는 영향 기록이 확인되지 않았습니다."
                 } else {
-                    "Restore readiness for ${incident.localNameOrUri()}: not ready; ${signals.joinToString(separator = "; ") { it.summary }}"
+                    "${incident.localNameOrUri()} 복구 준비 상태 · 복구 차단 / ${signals.joinToString(separator = " / ") { it.summary }}"
                 }
                 output.add(finding, RDF.type, Dcai.RestoreReadinessFinding)
                 output.add(finding, Dcai.hasFindingSummary, summary)
+                output.add(finding, Dcai.hasRecoveryReadinessStatus, if (signals.isEmpty()) "READY" else "NOT_READY")
                 output.add(finding, Prov.wasDerivedFrom, incident)
                 output.add(finding, Prov.wasGeneratedBy, activity)
                 output.add(activity, Prov.used, incident)
@@ -210,7 +211,7 @@ class ReasoningModelBuilder {
                         identifier = "low-confidence:${evidence.localNameOrUri()}",
                         severity = "warning",
                         status = "low-confidence",
-                        summary = "Low-confidence evidence ${evidence.localNameOrUri()} reports confidence state $confidence.",
+                        summary = "신뢰도가 낮은 근거 ${evidence.localNameOrUri()}의 기록 상태는 ${reasoningValue(confidence)}입니다.",
                         sources = listOf(evidence),
                     ),
                 )
@@ -224,7 +225,7 @@ class ReasoningModelBuilder {
                         identifier = "telemetry-gap:${evidence.localNameOrUri()}",
                         severity = "critical",
                         status = "telemetry-gap",
-                        summary = "Telemetry evidence ${evidence.localNameOrUri()} has gap status $telemetryStatus.",
+                        summary = "원격 측정 근거 ${evidence.localNameOrUri()}에 데이터 공백이 기록됐습니다 (상태 · ${reasoningValue(telemetryStatus)}).",
                         sources = listOf(evidence),
                     ),
                 )
@@ -238,7 +239,7 @@ class ReasoningModelBuilder {
                         identifier = "validation-conflict:${evidence.localNameOrUri()}",
                         severity = "critical",
                         status = "conflicting-validation",
-                        summary = "Validation evidence ${evidence.localNameOrUri()} requires review because status is $validationStatus.",
+                        summary = "${evidence.localNameOrUri()} 검증 근거를 검토해야 합니다 (기록 상태 · ${reasoningValue(validationStatus)}).",
                         sources = listOf(evidence),
                     ),
                 )
@@ -252,7 +253,7 @@ class ReasoningModelBuilder {
                         identifier = "stale-evidence:${evidence.localNameOrUri()}",
                         severity = "warning",
                         status = "stale-evidence",
-                        summary = "Evidence ${evidence.localNameOrUri()} is stale relative to reasoning run ${generatedAt}.",
+                        summary = "근거 ${evidence.localNameOrUri()}의 시각이 추론 기준 ${generatedAt}의 최신성 허용 범위를 벗어났습니다.",
                         sources = listOf(evidence),
                     ),
                 )
@@ -269,7 +270,7 @@ class ReasoningModelBuilder {
                             identifier = "unsupported-target:${evidence.localNameOrUri()}",
                             severity = "critical",
                             status = "source-quality",
-                            summary = "Evidence ${evidence.localNameOrUri()} supports ${unsupported.localNameOrUri()}, but that target is not present as a canonical fact.",
+                            summary = "근거 ${evidence.localNameOrUri()}가 참조하는 대상 ${unsupported.localNameOrUri()}이 표준 그래프에 없습니다.",
                             sources = listOf(evidence, unsupported),
                         ),
                     )
@@ -287,7 +288,7 @@ class ReasoningModelBuilder {
                             identifier = "unsupported-impact:${impact.localNameOrUri()}",
                             severity = "critical",
                             status = "unsupported-impact",
-                            summary = "Impact claim ${impact.localNameOrUri()} has no supporting telemetry, validation, or work-order evidence.",
+                            summary = "영향 기록 ${impact.localNameOrUri()}에 원격 측정, 검증 또는 작업지시 근거가 연결되지 않았습니다.",
                             sources = listOf(impact),
                         ),
                     )
@@ -303,7 +304,7 @@ class ReasoningModelBuilder {
                         identifier = "validation-status-conflict:${fact.localNameOrUri()}",
                         severity = "critical",
                         status = "conflicting-validation",
-                        summary = "Validation evidence for ${fact.localNameOrUri()} contains both passing and failing statuses: ${statuses.sorted().joinToString()}",
+                        summary = "${fact.localNameOrUri()}의 검증 근거에 통과와 실패가 함께 기록됐습니다 (${statuses.sorted().joinToString { reasoningValue(it) }}).",
                         sources = listOf(fact) + evidence,
                     ),
                 )
@@ -328,7 +329,7 @@ class ReasoningModelBuilder {
                                 identifier = "missing-source-hash:${resource.localNameOrUri()}",
                                 severity = "warning",
                                 status = "source-quality",
-                                summary = "Canonical fact ${resource.localNameOrUri()} is derived from source record ${sourceRecord.localNameOrUri()} without a payload hash in provenance.",
+                                summary = "표준 기록 ${resource.localNameOrUri()}의 출처 ${sourceRecord.localNameOrUri()}에 원문 해시가 없습니다.",
                                 sources = listOf(resource, sourceRecord),
                             ),
                         )
@@ -341,26 +342,26 @@ class ReasoningModelBuilder {
     private fun restoreReadinessSignals(canonical: Model, incident: Resource, generatedAt: Instant): List<ReasoningSignal> {
         val signals = mutableListOf<ReasoningSignal>()
         signals += recoveryBlockerSignals(canonical, incident)
-            .map { ReasoningSignal(it.source, "active recovery blocker: ${it.summary}") }
+            .map { ReasoningSignal(it.source, "${it.summary}") }
 
         val impacts = canonical.listSubjectsWithProperty(Dcai.impactForIncident, incident).toList()
             .sortedBy { it.uri }
         if (impacts.isEmpty()) {
-            signals += ReasoningSignal(incident, "missing impact observation")
+            signals += ReasoningSignal(incident, "영향 관측 미기록")
         }
 
         impacts.forEach { impact ->
             val mitigationState = canonical.literalValue(impact, Dcai.hasMitigationState)
             if (mitigationState.isMitigationNotReadyToken()) {
-                signals += ReasoningSignal(impact, "mitigation state $mitigationState")
+                signals += ReasoningSignal(impact, "완화 조치 상태 · ${reasoningValue(mitigationState)}")
             }
             val redundancyState = canonical.literalValue(impact, Dcai.hasRedundancyState)
             if (redundancyState.isRedundancyNotReadyToken()) {
-                signals += ReasoningSignal(impact, "redundancy state $redundancyState")
+                signals += ReasoningSignal(impact, "이중화 상태 · ${reasoningValue(redundancyState)}")
             }
             val vendorState = canonical.literalValue(impact, Dcai.hasVendorState)
             if (vendorState.isVendorNotReadyToken()) {
-                signals += ReasoningSignal(impact, "vendor state $vendorState")
+                signals += ReasoningSignal(impact, "공급업체 상태 · ${reasoningValue(vendorState)}")
             }
         }
 
@@ -369,32 +370,32 @@ class ReasoningModelBuilder {
             .distinctBy { it.uri }
             .sortedBy { it.uri }
         if (evidence.none { canonical.contains(it, RDF.type, Dcai.ValidationEvidence) }) {
-            signals += ReasoningSignal(incident, "missing validation evidence")
+            signals += ReasoningSignal(incident, "검증 근거 누락")
         }
         if (evidence.none { canonical.contains(it, RDF.type, Dcai.WorkOrderEvidence) }) {
-            signals += ReasoningSignal(incident, "missing work-order evidence")
+            signals += ReasoningSignal(incident, "작업지시 근거 누락")
         }
 
         evidence.forEach { item ->
             val confidence = canonical.literalValue(item, Dcai.hasConfidenceState)
             if (confidence.isLowConfidenceToken()) {
-                signals += ReasoningSignal(item, "evidence confidence $confidence")
+                signals += ReasoningSignal(item, "근거 신뢰도 · ${reasoningValue(confidence)}")
             }
             val telemetryStatus = canonical.literalValue(item, Dcai.hasTelemetryStatus)
             if (telemetryStatus.isTelemetryNotReadyToken()) {
-                signals += ReasoningSignal(item, "telemetry status $telemetryStatus")
+                signals += ReasoningSignal(item, "원격 측정 상태 · ${reasoningValue(telemetryStatus)}")
             }
             val validationStatus = canonical.literalValue(item, Dcai.hasValidationStatus)
             if (validationStatus.isValidationNotReadyToken()) {
-                signals += ReasoningSignal(item, "validation status $validationStatus")
+                signals += ReasoningSignal(item, "검증 상태 · ${reasoningValue(validationStatus)}")
             }
             val workOrderStatus = canonical.literalValue(item, Dcai.hasWorkOrderStatus)
             if (workOrderStatus.isWorkOrderNotReadyToken()) {
-                signals += ReasoningSignal(item, "work-order status $workOrderStatus")
+                signals += ReasoningSignal(item, "작업지시 상태 · ${reasoningValue(workOrderStatus)}")
             }
             val timestamp = canonical.instantValue(item, Dcai.hasEvidenceTimestamp)
             if (timestamp != null && timestamp.isBefore(generatedAt.minus(24, ChronoUnit.HOURS))) {
-                signals += ReasoningSignal(item, "stale evidence timestamp $timestamp")
+                signals += ReasoningSignal(item, "최신성 기준을 넘긴 근거 시각 · $timestamp")
             }
         }
 
@@ -405,7 +406,7 @@ class ReasoningModelBuilder {
             canonical.listSubjectsWithProperty(Dcai.hasDependencyAsset, asset).toList()
                 .sortedBy { it.uri }
                 .forEach { edge ->
-                    signals += ReasoningSignal(edge, "downstream dependency remains exposed via ${edge.localNameOrUri()}")
+                    signals += ReasoningSignal(edge, "하위 의존 경로에 영향 위험이 남아 있습니다 (${edge.localNameOrUri()})")
                 }
         }
 
@@ -418,22 +419,22 @@ class ReasoningModelBuilder {
         canonical.listSubjectsWithProperty(Dcai.eventForIncident, incident).toList().sortedBy { it.uri }.forEach { event ->
             val status = canonical.literalValue(event, Dcai.hasEventStatus)
             if (status.isBlockerToken()) {
-                signals += RecoveryBlockerSignal(event, "workflow status $status")
+                signals += RecoveryBlockerSignal(event, "작업 흐름 상태 · ${reasoningValue(status)}")
             }
         }
 
         canonical.listSubjectsWithProperty(Dcai.supportsFact, incident).toList().sortedBy { it.uri }.forEach { evidence ->
             val workOrderStatus = canonical.literalValue(evidence, Dcai.hasWorkOrderStatus)
             if (workOrderStatus.isBlockerToken()) {
-                signals += RecoveryBlockerSignal(evidence, "work order status $workOrderStatus")
+                signals += RecoveryBlockerSignal(evidence, "작업지시 상태 · ${reasoningValue(workOrderStatus)}")
             }
             val validationStatus = canonical.literalValue(evidence, Dcai.hasValidationStatus)
             if (validationStatus.isBlockerToken()) {
-                signals += RecoveryBlockerSignal(evidence, "validation status $validationStatus")
+                signals += RecoveryBlockerSignal(evidence, "검증 상태 · ${reasoningValue(validationStatus)}")
             }
             val telemetryStatus = canonical.literalValue(evidence, Dcai.hasTelemetryStatus)
             if (telemetryStatus.isBlockerToken()) {
-                signals += RecoveryBlockerSignal(evidence, "telemetry status $telemetryStatus")
+                signals += RecoveryBlockerSignal(evidence, "원격 측정 상태 · ${reasoningValue(telemetryStatus)}")
             }
         }
 
@@ -651,4 +652,41 @@ data class ReasoningOutput(
     val auditModel: Model,
     val reasoningModel: Model,
     val findingCount: Int,
+)
+
+private fun reasoningValue(code: String?): String {
+    val key = code?.trim()?.uppercase(java.util.Locale.ROOT)?.replace(Regex("[-_]+"), " ")
+    return reasoningValues[key] ?: if (code == null) "미확인" else "코드 $code"
+}
+
+private val reasoningValues = mapOf(
+    "BLOCKED" to "차단",
+    "FAILED" to "실패",
+    "PASSED" to "통과",
+    "MISSING FINAL VALIDATION" to "최종 검증 누락",
+    "AWAITING SIGNOFF" to "서명 대기",
+    "RESTORE READINESS BLOCKED" to "복구 준비 차단",
+    "OPEN" to "진행 중",
+    "ALERTING" to "경보 발생",
+    "REVIEW REQUIRED" to "검토 필요",
+    "LOW CONFIDENCE" to "신뢰도 낮음",
+    "RUNNING DEGRADED" to "성능 저하 상태로 가동",
+    "REDUNDANCY LOST" to "이중화 상실",
+    "N 1" to "N-1",
+    "ETA MISSED" to "도착 예정 시각 초과",
+    "AWAITING ASSIGNMENT" to "담당자 배정 대기",
+    "AWAITING TEMPERATURE STABILIZATION" to "온도 안정화 대기",
+    "AWAITING TRANSFER TEST" to "전원 전환 시험 대기",
+    "REPAIR WINDOW DELAYED" to "수리 일정 지연",
+    "SECONDARY VALIDATION CONFLICT" to "추가 검증 결과 충돌",
+    "PRIMARY VALIDATION PASS" to "최초 검증 통과",
+    "CONFLICT REVIEW" to "충돌 검토",
+    "REPEAT FAILURE OBSERVED" to "반복 장애 관측",
+    "BLAST RADIUS REVIEW REQUIRED" to "영향 범위 검토 필요",
+    "TELEMETRY REPLAY PENDING" to "원격 측정 재생 대기",
+    "GAP" to "데이터 공백",
+    "DELAYED" to "지연",
+    "MANUAL REVIEW" to "수동 검토",
+    "PENDING VERIFICATION" to "확인 대기",
+    "DISPATCH PENDING" to "출동 대기",
 )

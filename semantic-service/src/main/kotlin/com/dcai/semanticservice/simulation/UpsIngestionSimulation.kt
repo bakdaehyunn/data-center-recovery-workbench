@@ -127,15 +127,15 @@ class UpsIngestionSimulation private constructor(
             val event = delivery.event as RecoveryEvent.OperationsCheck
             delivery.copy(event = event.copy(evidence = event.evidence.copy(
                 id = "EVIDENCE-001-STABLE",
-                title = "Post-repair power stability confirmed",
-                original = "Both feeds remained available at all four racks throughout the post-repair observation window.",
+                title = "수리 후 전원 안정성 확인",
+                original = "수리 후 관찰 기간에 영향받은 랙 4곳의 A/B 전원이 모두 유지됐습니다.",
             )))
         }
         "APPROVAL-001" -> {
             val event = delivery.event as RecoveryEvent.Approval
             delivery.copy(event = event.copy(
                 evidence = event.evidence.copy(original =
-                    "Approved recovery for INC-001 based on VAL-001-RERUN, WO-001-SIGNOFF, EVIDENCE-001-STABLE and UPS-ALARM-001-CLEARED."),
+                    "VAL-001-RERUN, WO-001-SIGNOFF, EVIDENCE-001-STABLE, UPS-ALARM-001-CLEARED를 근거로 INC-001의 정상 운영 복귀를 승인했습니다."),
                 operationsCheckId = "EVIDENCE-001-STABLE", alarmId = UPS_ALARM_CLEARED,
             ))
         }
@@ -258,6 +258,7 @@ class UpsIngestionSimulation private constructor(
                 update(Files.readAllBytes(fixture))
                 update(Files.readAllBytes(schedule))
                 update("ups-ingestion-v1".toByteArray())
+                update("native-ko-v1".toByteArray())
                 if (token != null) update("ups-external-alarm-v1".toByteArray())
                 if (backgroundCases > 0) update("background-v1:$backgroundCases".toByteArray())
             }

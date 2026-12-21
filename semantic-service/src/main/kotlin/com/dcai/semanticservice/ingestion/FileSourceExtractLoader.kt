@@ -4,12 +4,12 @@ import java.math.BigDecimal
 import java.nio.file.Path
 import java.time.Instant
 import java.util.Properties
-import kotlin.io.path.inputStream
+import kotlin.io.path.reader
 
 class FileSourceExtractLoader {
     fun load(path: Path): SourceExtractBatch {
         val properties = Properties()
-        path.inputStream().use { input -> properties.load(input) }
+        path.reader(Charsets.UTF_8).use { input -> properties.load(input) }
         require(properties.required("format") == FORMAT) {
             "source extract file must declare format=$FORMAT"
         }
@@ -62,6 +62,7 @@ class FileSourceExtractLoader {
                     currentStageId = required("$prefix.currentStageId"),
                     currentStageLabel = required("$prefix.currentStageLabel"),
                     lifecycleState = enumOptional<IncidentLifecycleState>("$prefix.lifecycleState"),
+                    title = optional("$prefix.title"),
                 )
             },
             dependencies = properties.records("dependencies") { prefix ->

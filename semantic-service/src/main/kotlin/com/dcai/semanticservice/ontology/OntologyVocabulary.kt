@@ -165,6 +165,7 @@ object Dcai {
     val hasWorkOrderStatus = property("hasWorkOrderStatus")
     val hasWorkOrderState = property("hasWorkOrderState")
     val hasAssignedTeam = property("hasAssignedTeam")
+    val hasRecoveryReadinessStatus = property("hasRecoveryReadinessStatus")
     val hasFindingSummary = property("hasFindingSummary")
     val hasEvidenceSeverity = property("hasEvidenceSeverity")
     val createdAt = property("createdAt")

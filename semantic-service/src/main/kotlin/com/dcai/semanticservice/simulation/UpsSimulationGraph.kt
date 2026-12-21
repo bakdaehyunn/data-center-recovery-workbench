@@ -103,18 +103,26 @@ internal class UpsSimulationGraph(
         val reasoning = reasoningBuilder.build(ReasoningInput(release, received, current, mapping.provenanceModel))
         // Expose the same decision to the existing queue/detail query contracts.
         val status = when {
-            stale -> "needs verification; latest validation source state is unavailable"
-            review.approvalId != null -> "ready for review; final approval ${review.approvalId} recorded"
-            review.status == ReviewStatus.READY_FOR_REVIEW -> "ready for review; final approval pending"
-            review.status == ReviewStatus.BLOCKED -> "not ready; required recovery evidence is pending or failed"
-            else -> "needs verification; required recovery evidence is pending"
+            stale -> "최신 검증 원천 상태를 확인할 수 없어 판단을 유보합니다"
+            review.approvalId != null -> "복구 검토 가능 · 최종 승인 ${review.approvalId} 기록 확인"
+            review.status == ReviewStatus.READY_FOR_REVIEW -> "복구 검토 가능 · 최종 승인 대기"
+            review.status == ReviewStatus.BLOCKED -> "복구 차단 · 필수 근거가 대기 중이거나 검증이 실패했습니다"
+            else -> "필수 복구 근거 확인 대기"
+        }
+        val readinessStatus = when {
+            stale -> "UNKNOWN"
+            review.status == ReviewStatus.READY_FOR_REVIEW -> "READY"
+            review.status == ReviewStatus.BLOCKED -> "NOT_READY"
+            else -> "UNKNOWN"
         }
         listOf(reasoning.auditModel, reasoning.reasoningModel).distinct().forEach { model ->
             val upsIncident = model.createResource("urn:dcai:incident:INC-001")
             model.listSubjectsWithProperty(RDF.type, Dcai.RestoreReadinessFinding).toList()
                 .filter { model.contains(it, Prov.wasDerivedFrom, upsIncident) }.forEach { finding ->
                 model.removeAll(finding, Dcai.hasFindingSummary, null)
-                model.add(finding, Dcai.hasFindingSummary, "Restore readiness for INC-001: $status.")
+                model.removeAll(finding, Dcai.hasRecoveryReadinessStatus, null)
+                model.add(finding, Dcai.hasRecoveryReadinessStatus, readinessStatus)
+                model.add(finding, Dcai.hasFindingSummary, "INC-001 복구 준비 상태 · $status")
             }
         }
         val reasoningChecked = reasoningGate.validate(reasoning.auditModel)

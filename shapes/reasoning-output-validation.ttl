@@ -97,6 +97,11 @@ dcai:RestoreReadinessFindingShape
   a sh:NodeShape ;
   sh:targetClass dcai:RestoreReadinessFinding ;
   sh:property [
+    sh:path dcai:hasRecoveryReadinessStatus ;
+    sh:maxCount 1 ;
+    sh:in ( "READY" "NOT_READY" "UNKNOWN" )
+  ] ;
+  sh:property [
     sh:path dcai:hasFindingSummary ;
     sh:minCount 1 ;
     sh:datatype xsd:string

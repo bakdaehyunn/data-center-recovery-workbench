@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { koreanContent, koreanValue } from '../../utils/recoveryContent'
+import { koreanRecord, koreanValue } from '../../utils/recoveryContent'
 import { simulationHeadline, type SimulationEvidence, type SimulationReview } from '../../simulationReview'
 
 const labels = { validation: 'Revalidation', signoff: 'Work-order signoff', operations: 'Operational check', alarm: 'UPS alarm' }
@@ -69,10 +69,10 @@ export function SimulationAlarmSource({ review }: { review: SimulationReview }) 
 }
 
 export function SimulationEvidenceDetails({ record }: { record: SimulationEvidence }) {
-  const translated = koreanContent(record.original)
+  const translated = koreanRecord(record.original)
   return (
     <>
-      <h3>{koreanContent(record.title) ?? record.title}</h3>
+      <h3>{koreanRecord(record.title) ?? record.title}</h3>
       <p>Recorded by · {koreanValue(record.actor)}</p>
       <dl className="recovery-source-facts">
         {record.assetId ? <div><dt>Asset</dt><dd>{record.assetId}</dd></div> : null}

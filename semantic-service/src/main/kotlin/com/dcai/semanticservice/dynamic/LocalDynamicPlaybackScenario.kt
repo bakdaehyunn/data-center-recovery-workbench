@@ -59,7 +59,7 @@ object LocalDynamicPlaybackScenario {
                     eventKind = "TELEMETRY_IMPACT_CHANGE",
                     sourceFamily = "telemetry-impact",
                     sourceRecordId = "SRC-DYN-IMPACT-001",
-                    summary = "Telemetry export shows UPS degradation and initial GPU capacity risk.",
+                    summary = "원격 측정 자료에서 UPS 성능 저하와 초기 GPU 용량 위험이 확인됐습니다.",
                 ),
                 step(
                     step = 2,
@@ -89,7 +89,7 @@ object LocalDynamicPlaybackScenario {
                     eventKind = "VALIDATION_CONFLICT",
                     sourceFamily = "work-order-validation",
                     sourceRecordId = "SRC-DYN-VALIDATION-002",
-                    summary = "Validation evidence conflicts with telemetry while the work order is assigned.",
+                    summary = "작업지시가 배정된 상태에서 검증 근거와 원격 측정값이 일치하지 않습니다.",
                 ),
                 step(
                     step = 3,
@@ -119,7 +119,7 @@ object LocalDynamicPlaybackScenario {
                     eventKind = "VENDOR_RECOVERY_BLOCKER",
                     sourceFamily = "incident-workflow",
                     sourceRecordId = "SRC-DYN-WF-003",
-                    summary = "Vendor ETA miss creates a restore blocker and expands blast-radius exposure.",
+                    summary = "공급업체가 도착 예정 시각을 넘겨 복구가 차단되고 영향 범위가 확대됩니다.",
                 ),
                 step(
                     step = 4,
@@ -149,7 +149,7 @@ object LocalDynamicPlaybackScenario {
                     eventKind = "RESTORE_READINESS_CHANGE",
                     sourceFamily = "work-order-validation",
                     sourceRecordId = "SRC-DYN-VALIDATION-002",
-                    summary = "Validation and completed work order reduce risk and move the action toward approval.",
+                    summary = "검증과 작업지시 완료로 위험이 줄어 조치 승인 검토를 진행합니다.",
                 ),
             ),
         )

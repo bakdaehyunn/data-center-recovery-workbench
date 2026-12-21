@@ -55,7 +55,7 @@ class OntologyActionRdfMapper {
 
         model.add(validationReport, RDF.type, Dcai.ActionValidationReport)
         model.add(validationReport, Dcai.hasActionValidationStatus, "CONFORMS")
-        model.add(validationReport, Dcai.hasFindingSummary, "Ontology action request passed local precondition and provenance validation.")
+        model.add(validationReport, Dcai.hasFindingSummary, "조치 요청이 로컬 사전 조건과 출처 검증을 통과했습니다.")
         model.add(validationReport, Prov.wasGeneratedBy, execution)
 
         model.add(notification, RDF.type, Dcai.OntologyActionNotification)
@@ -85,7 +85,7 @@ class OntologyActionRdfMapper {
             fromState = OntologyActionLifecycleState.REQUESTED,
             toState = OntologyActionLifecycleState.VALIDATED,
             sequence = 2,
-            reason = "Ontology action request passed local precondition and provenance validation.",
+            reason = "조치 요청이 로컬 사전 조건과 출처 검증을 통과했습니다.",
         )
         addInitialTransition(
             model = model,

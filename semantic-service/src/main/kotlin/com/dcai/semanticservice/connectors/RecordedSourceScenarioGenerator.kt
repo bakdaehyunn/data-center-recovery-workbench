@@ -42,7 +42,7 @@ class RecordedSourceScenarioGenerator {
 
         repeat(profile.invalidIncidentRows) { index ->
             val badId = context.indexed("BAD", index)
-            incidents += listOf("INC-GEN-$badId", "", "STAGE-VALIDATION", "Validation", "IN_PROGRESS")
+            incidents += listOf("INC-GEN-$badId", "", "STAGE-VALIDATION", "Validation", "IN_PROGRESS", "")
         }
         repeat(profile.duplicateWorkflowRows) { index ->
             val scenarioId = context.indexed("SCN", index)
@@ -94,7 +94,7 @@ class RecordedSourceScenarioGenerator {
             ),
             GeneratedCsv(
                 "incidents.csv",
-                listOf("incidentId", "assetId", "currentStageId", "currentStageLabel", "lifecycleState"),
+                listOf("incidentId", "assetId", "currentStageId", "currentStageLabel", "lifecycleState", "title"),
                 incidents,
             ),
             GeneratedCsv(
@@ -238,7 +238,7 @@ class RecordedSourceScenarioGenerator {
         }
 
         fun incidentRows(): List<List<String>> {
-            return listOf(listOf(incident, gpu, type.stageId, type.stageLabel, "IN_PROGRESS"))
+            return listOf(listOf(incident, gpu, type.stageId, type.stageLabel, "IN_PROGRESS", type.incidentTitle))
         }
 
         fun dependencyRows(): List<List<String>> {
@@ -327,6 +327,7 @@ class RecordedSourceScenarioGenerator {
     }
 
     private enum class ScenarioType(
+        val incidentTitle: String,
         val stageId: String,
         val stageLabel: String,
         val gpuStatus: String,
@@ -368,6 +369,7 @@ class RecordedSourceScenarioGenerator {
         val secondaryTelemetryConfidence: String,
     ) {
         UPS_DEGRADATION(
+            incidentTitle = "UPS 출력 저하로 인한 전원 이중화 위험",
             "STAGE-VALIDATION",
             "Validation",
             "degraded",
@@ -409,6 +411,7 @@ class RecordedSourceScenarioGenerator {
             "TRUSTED",
         ),
         COOLING_INSTABILITY(
+            incidentTitle = "냉각수 불안정으로 GPU 성능 제한",
             "STAGE-RECOVERY",
             "Recovery",
             "degraded",
@@ -450,6 +453,7 @@ class RecordedSourceScenarioGenerator {
             "TRUSTED",
         ),
         TELEMETRY_BRIDGE_FAILURE(
+            incidentTitle = "DCIM 수집 중단으로 영향 근거 확인 대기",
             "STAGE-VALIDATION",
             "Validation",
             "monitor",
@@ -491,6 +495,7 @@ class RecordedSourceScenarioGenerator {
             "REVIEW_REQUIRED",
         ),
         DELAYED_WORK_ORDER(
+            incidentTitle = "작업지시 배정과 현장 출동 지연",
             "STAGE-RECOVERY",
             "Recovery",
             "degraded",
@@ -532,6 +537,7 @@ class RecordedSourceScenarioGenerator {
             "REVIEW_REQUIRED",
         ),
         CONFLICTING_VALIDATION(
+            incidentTitle = "검증 결과 충돌로 복구 차단",
             "STAGE-VALIDATION",
             "Validation",
             "monitor",
@@ -573,6 +579,7 @@ class RecordedSourceScenarioGenerator {
             "REVIEW_REQUIRED",
         ),
         REPEATED_BLAST_RADIUS(
+            incidentTitle = "반복 장애로 하위 GPU 용량 영향 확대",
             "STAGE-RECOVERY",
             "Recovery",
             "degraded",
@@ -614,6 +621,7 @@ class RecordedSourceScenarioGenerator {
             "TRUSTED",
         ),
         RECOVERY_BLOCKER(
+            incidentTitle = "최종 검증 누락과 작업지시 서명 대기",
             "STAGE-RECOVERY",
             "Recovery",
             "degraded",
@@ -661,13 +669,13 @@ class RecordedSourceScenarioGenerator {
 
         val operationalNarrative: String
             get() = when (this) {
-                UPS_DEGRADATION -> "UPS output degradation creates immediate capacity and redundancy risk for a GPU pod"
-                COOLING_INSTABILITY -> "Chilled water instability drives thermal throttling while recovery evidence is still open"
-                TELEMETRY_BRIDGE_FAILURE -> "DCIM telemetry bridge loss forces manual validation before trusting impact claims"
-                DELAYED_WORK_ORDER -> "Field repair is delayed by assignment and dispatch latency despite ongoing mitigation"
-                CONFLICTING_VALIDATION -> "Primary validation passes while secondary evidence conflicts and blocks closure"
-                REPEATED_BLAST_RADIUS -> "Repeated dependency exposure expands blast radius across GPU capacity groups"
-                RECOVERY_BLOCKER -> "Restore readiness is blocked by missing final validation and unresolved signoff"
+                UPS_DEGRADATION -> "UPS 출력 저하로 GPU 팟의 전원 이중화와 처리 용량이 영향을 받습니다."
+                COOLING_INSTABILITY -> "냉각수 공급이 불안정해 GPU 성능이 제한되며 복구 근거 확인이 남아 있습니다."
+                TELEMETRY_BRIDGE_FAILURE -> "원격 측정 수집 경로가 끊겨 영향 범위를 신뢰하기 전에 수동 확인이 필요합니다."
+                DELAYED_WORK_ORDER -> "작업 배정과 출동이 늦어져 완화 조치 중에도 현장 수리가 지연됩니다."
+                CONFLICTING_VALIDATION -> "최초 검증이 통과했지만 추가 검증 근거가 충돌해 복구가 차단됩니다."
+                REPEATED_BLAST_RADIUS -> "반복되는 의존 경로 장애로 여러 GPU 용량 그룹까지 영향 범위가 확대됩니다."
+                RECOVERY_BLOCKER -> "최종 검증이 누락되고 작업지시 서명이 남아 있어 복구가 차단된 상태입니다."
             }
 
         val expectedReasoningFocus: String

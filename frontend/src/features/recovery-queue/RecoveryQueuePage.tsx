@@ -19,7 +19,7 @@ import { ErrorState, LoadingState, Metric, PageHeader, StatusBadge } from '../..
 import { SimulationAlarmSource, SimulationEvidenceDetails } from '../recovery-case'
 import { handoffNextChecks, type SimulationReview } from '../../simulationReview'
 import { OperationalText } from '../../components/OperationalText'
-import { koreanAsset, koreanContent, koreanDuration, koreanEvidence, koreanValue } from '../../utils/recoveryContent'
+import { koreanAsset, koreanRecord, koreanDuration, koreanEvidence, koreanValue } from '../../utils/recoveryContent'
 import { useAsyncResource } from '../../hooks/useAsyncResource'
 import type { FollowUpItem } from './recoveryQueueModel'
 import {
@@ -47,7 +47,7 @@ function filteredRows(rows: FollowUpItem[], params: URLSearchParams) {
   const sort = (params.get('sort') ?? 'priority') as SortKey
 
   return rows
-    .filter((row) => !query || [row.request_number, row.request_title, row.asset_name, row.zone_name, row.recommended_action, row.reason_summary, koreanContent(row.reason_summary) ?? '', koreanAsset(row.asset_id), koreanAsset(row.zone_id), koreanValue(row.current_stage), koreanContent(row.request_title) ?? '', koreanContent(row.recommended_action) ?? '']
+    .filter((row) => !query || [row.request_number, row.request_title, row.asset_name, row.zone_name, row.recommended_action, row.reason_summary, koreanRecord(row.reason_summary) ?? '', koreanAsset(row.asset_id), koreanAsset(row.zone_id), koreanValue(row.current_stage), koreanRecord(row.request_title) ?? '', koreanRecord(row.recommended_action) ?? '']
       .some((value) => value.toLowerCase().includes(query)))
     .filter((row) => !zone || row.zone_id === zone)
     .filter((row) => !asset || row.asset_id === asset)
@@ -84,13 +84,13 @@ function evidenceLabel(row: FollowUpItem) {
 }
 
 function caseTitle(row: FollowUpItem) {
-  return row.request_title === 'Unknown incident title' ? null : koreanContent(row.request_title)
+  return row.request_title === 'Unknown incident title' ? null : koreanRecord(row.request_title)
 }
 
 function blockerLabel(row: FollowUpItem) {
   if (row.restore_readiness_status !== 'NOT_READY') return null
   const prefix = `${row.incident_id} 복구 차단 사유 · `
-  const translated = koreanContent(row.reason_summary)
+  const translated = koreanRecord(row.reason_summary)
   if (!translated?.startsWith(prefix)) return null
   const signals = translated.slice(prefix.length).split(' / ')
   return signals.find((signal) => /^(검증 상태|작업지시 상태) · /.test(signal) && !signal.endsWith('차단')) ?? signals[0]

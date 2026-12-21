@@ -94,7 +94,7 @@ WHERE {
 
   {
     VALUES (?actionId ?actionLabel ?actionDescription ?uiPlacement) {
-      ("AcknowledgeRestoreBlocker" "Acknowledge restore blocker" "Record that an operator reviewed the restore-readiness blocker without changing canonical or reasoning graph state." "summary")
+      ("AcknowledgeRestoreBlocker" "복구 차단 확인 기록" "운영자가 복구 차단 요인을 검토했다는 사실을 기록합니다. 표준 그래프와 추론 그래프는 그대로 유지합니다." "summary")
     }
     BIND(IF(EXISTS {
       GRAPH ?availableReasoningGraph {
@@ -160,8 +160,8 @@ WHERE {
   }
   UNION {
     VALUES (?actionId ?actionLabel ?actionDescription ?uiPlacement) {
-      ("AssignEvidenceReview" "Assign evidence review" "Assign a trust or evidence issue to a controlled review owner without editing source evidence." "summary")
-      ("AssignEvidenceReview" "Assign evidence review" "Assign a trust or evidence issue to a controlled review owner without editing source evidence." "trust")
+      ("AssignEvidenceReview" "근거 검토 담당자 지정" "원천 근거를 보존하면서 신뢰도 또는 근거 문제를 승인된 검토 담당자에게 배정합니다." "summary")
+      ("AssignEvidenceReview" "근거 검토 담당자 지정" "원천 근거를 보존하면서 신뢰도 또는 근거 문제를 승인된 검토 담당자에게 배정합니다." "trust")
     }
     BIND(IF(EXISTS {
       GRAPH ?availableReasoningGraph {
@@ -236,8 +236,8 @@ WHERE {
   }
   UNION {
     VALUES (?actionId ?actionLabel ?actionDescription ?uiPlacement) {
-      ("RecordValidationReview" "Record validation review" "Record operator review of validation evidence without overwriting canonical validation evidence." "summary")
-      ("RecordValidationReview" "Record validation review" "Record operator review of validation evidence without overwriting canonical validation evidence." "trust")
+      ("RecordValidationReview" "검증 근거 검토 기록" "표준 검증 근거를 보존하면서 운영자의 검토 결과를 기록합니다." "summary")
+      ("RecordValidationReview" "검증 근거 검토 기록" "표준 검증 근거를 보존하면서 운영자의 검토 결과를 기록합니다." "trust")
     }
     BIND(IF(
       EXISTS {
@@ -305,7 +305,7 @@ WHERE {
   }
   UNION {
     VALUES (?actionId ?actionLabel ?actionDescription ?uiPlacement) {
-      ("RequestReasoningRefresh" "Request reasoning refresh" "Request an internal reasoning refresh for the selected incident or asset scope while preserving current approved graph state." "summary")
+      ("RequestReasoningRefresh" "추론 갱신 요청" "현재 승인된 그래프를 보존하면서 선택한 사고 또는 자산의 내부 추론 갱신을 요청합니다." "summary")
     }
     BIND("DISABLED" AS ?actionStatus)
     {

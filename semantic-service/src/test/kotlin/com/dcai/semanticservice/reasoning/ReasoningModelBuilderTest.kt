@@ -86,7 +86,8 @@ class ReasoningModelBuilderTest {
             .string
 
         assertEquals(1, output.findingCount)
-        assertTrue(summary.contains("ready for review"))
+        assertTrue(summary.contains("복구 검토 가능"))
+        assertEquals("READY", readiness.getProperty(Dcai.hasRecoveryReadinessStatus).string)
     }
 
     @Test

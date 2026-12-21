@@ -47,12 +47,13 @@ WHERE {
 
     ?incident prov:wasDerivedFrom ?sourceRecord .
 
+    OPTIONAL { ?incident rdfs:label ?sourceIncidentTitle . }
     OPTIONAL { ?stage rdfs:label ?stageLabel . }
     OPTIONAL {
       ?queueItem a dcai:FollowUpQueueItem ;
         dcai:queueItemForIncident ?incident .
       OPTIONAL { ?queueItem dcai:hasPriorityRank ?priorityRank . }
-      OPTIONAL { ?queueItem dcai:hasRequestTitle ?requestTitle . }
+      OPTIONAL { ?queueItem dcai:hasRequestTitle ?queueTitle . }
       OPTIONAL { ?queueItem dcai:hasCurrentStatus ?currentStatus . }
       OPTIONAL { ?queueItem dcai:hoursInCurrentStage ?hoursInCurrentStage . }
       OPTIONAL { ?queueItem dcai:neededByAt ?neededByAt . }
@@ -72,6 +73,7 @@ WHERE {
       OPTIONAL { ?queueItem dcai:hasMitigationCreditScore ?mitigationCreditScore . }
       OPTIONAL { ?queueItem dcai:hasPriorityScore ?totalPriorityScore . }
     }
+    BIND(COALESCE(?sourceIncidentTitle, ?queueTitle) AS ?requestTitle)
   }
   FILTER(STRSTARTS(STR(?graph), "urn:dcai:graph:fixture:canonical:") || STRSTARTS(STR(?graph), "urn:dcai:graph:canonical:"))
 }

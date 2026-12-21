@@ -174,6 +174,7 @@ class SemanticResponseSerializer {
                     record.blockerSummary?.let { put("blockerSummary", it) }
                     record.restoreReadinessUri?.let { put("restoreReadinessUri", it) }
                     record.restoreReadinessSummary?.let { put("restoreReadinessSummary", it) }
+                    record.restoreReadinessStatus?.let { put("restoreReadinessStatus", it) }
                     record.trustFindingUri?.let { put("trustFindingUri", it) }
                     record.trustSummary?.let { put("trustSummary", it) }
                     record.priorityRank?.let { put("priorityRank", it) }

@@ -1,0 +1,40 @@
+[
+  {
+    "id": "RB-RECOVERY-001",
+    "version": "1.0.0",
+    "title": "복구 검증 및 서명 런북 (합성)",
+    "sections": [
+      {
+        "id": "2",
+        "heading": "최종 검증 기록",
+        "evidenceKind": "validation",
+        "matchStatus": "missing-final-validation",
+        "role": "Validation owner",
+        "instruction": "서명을 진행하기 전에 이 사고에 최종 검증 결과가 기록됐는지 확인하세요."
+      },
+      {
+        "id": "3",
+        "heading": "작업지시 서명",
+        "evidenceKind": "work-order",
+        "matchStatus": "awaiting-signoff",
+        "role": "Site Reliability",
+        "instruction": "최종 검증 기록을 검토한 뒤 배정된 작업지시의 서명 상태를 확인하세요."
+      }
+    ]
+  },
+  {
+    "id": "RB-UPS-RECOVERY-001",
+    "version": "1.0.0",
+    "title": "UPS 복구 검증 런북 (합성)",
+    "sections": [],
+    "stagePolicies": [
+      {
+        "id": "2",
+        "heading": "UPS 복구 검증 기준 시간",
+        "stage": "VALIDATION",
+        "thresholdHours": 1,
+        "text": "검증 단계 진입 시각부터 60분을 기준으로 삼습니다. 60분을 넘긴 시간은 단계 지연으로 기록합니다. 보류 사유는 사고에 연결된 검증 기록과 작업지시에서 확인합니다."
+      }
+    ]
+  }
+]
