@@ -37,9 +37,14 @@ class PrivateSemanticQueryEndpointServer(
 
     private val recoveryChat = codexChat?.let { (executable, runbooks) -> CodexRecoveryChat(executable, runbooks) }
     private val chatSlot = Semaphore(1)
+    private val chatWorker = recoveryChat?.let {
+        java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            java.util.concurrent.SynchronousQueue<Runnable>())
+    }
 
     private val workers = Executors.newFixedThreadPool(8)
     private val simulationWorker = upsSimulation?.takeIf { it.automatic }?.let { Executors.newSingleThreadScheduledExecutor() }
+    private val queueWorker = upsSimulation?.takeIf { it.consumesQueue }?.let { Executors.newSingleThreadScheduledExecutor() }
     private val maintenanceWorker = upsSimulation?.shared?.let { Executors.newSingleThreadScheduledExecutor() }
     private val graphAccess = ReentrantReadWriteLock(true)
     private val instance = System.getenv("HOSTNAME") ?: "local"
@@ -66,6 +71,7 @@ class PrivateSemanticQueryEndpointServer(
                         .onFailure { log("UPS simulation could not publish the next revision: ${it.message}") }
                 }
             }, 1, 1, TimeUnit.SECONDS)
+            queueWorker?.scheduleWithFixedDelay({ graphAccess.write { simulation.processQueuedAlarm() } }, 0, 1, TimeUnit.SECONDS)
             maintenanceWorker?.scheduleWithFixedDelay({
                 graphAccess.write {
                     runCatching { simulation.maintain() }
@@ -73,13 +79,27 @@ class PrivateSemanticQueryEndpointServer(
                 }
             }, 5, 5, TimeUnit.SECONDS)
         }
-        upsSimulation?.takeIf { it.acceptsAlarms }?.let { simulation ->
+        upsSimulation?.takeIf { it.directAlarmIngress }?.let { simulation ->
             server.createContext("/ingest/ups-alarms") { exchange -> handleAlarm(exchange, simulation) }
         }
         server.createContext("/semantic/ups-simulation", ::handleSimulation)
         server.createContext("/health/live") { exchange -> handleHealth(exchange, "/health/live") { "live" } }
         server.createContext("/health/ready") { exchange -> handleHealth(exchange, "/health/ready", readiness) }
-        recoveryChat?.let { chat -> server.createContext("/semantic/recovery-chat") { handleRecoveryChat(it, chat) } }
+        recoveryChat?.let { chat ->
+            server.createContext("/semantic/recovery-chat") { exchange ->
+                try { checkNotNull(chatWorker).execute { handleRecoveryChat(exchange, chat) } }
+                catch (_: java.util.concurrent.RejectedExecutionException) {
+                    exchange.use {
+                        val origin = it.requestHeaders.getFirst("Origin")
+                        val uri = origin?.let { value -> runCatching { URI(value) }.getOrNull() }
+                        if (uri?.host in setOf("localhost", "127.0.0.1") && uri?.scheme == "http")
+                            it.responseHeaders.set("Access-Control-Allow-Origin", origin)
+                        it.responseHeaders.set("Cache-Control", "no-store")
+                        writeResponse(it, PrivateSemanticQueryResponse(429, mapOf("status" to "busy")))
+                    }
+                }
+            }
+        }
         server.createContext("/semantic/query") { exchange -> handle(exchange) }
         server.createContext("/semantic/replay/INC-001") { exchange -> handleRecoveryReplay(exchange) }
         actionEndpoint?.let {
@@ -95,6 +115,8 @@ class PrivateSemanticQueryEndpointServer(
     }
 
     override fun close() {
+        chatWorker?.shutdownNow()
+        queueWorker?.shutdownNow()
         simulationWorker?.shutdownNow()
         maintenanceWorker?.shutdownNow()
         server.stop(if (sharedUpsRevisions == null) 0 else 10)

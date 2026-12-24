@@ -14,7 +14,7 @@ import org.apache.jena.riot.resultset.ResultSetLang
 import java.time.Duration
 import java.time.Instant
 
-class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig) {
+class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig, private val pendingReceipts: UpsPendingReceipts? = null) {
     private val query = FusekiQueryTransport(config)
     private val writer = FusekiNamedGraphWriter(FusekiGraphStoreConfig(config.datasetUrl, credentials = config.credentials))
     private val json = GsonBuilder().serializeNulls().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create()
@@ -60,7 +60,12 @@ class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig) {
                 ),
             )
             val alarmVersion = (stored["externalAlarmVersion"] as? Number)?.toInt()
-            val health = alarmVersion?.let { UpsAlarmJournal(this).health(it) }
+            val health = alarmVersion?.let {
+                val journal = UpsAlarmJournal(this).health(it)
+                if (pendingReceipts == null || pendingReceipts.current()) journal
+                else journal + mapOf("status" to (if (journal["status"] == "CONFLICT") "CONFLICT" else "CATCHING_UP"),
+                    "queueStatus" to "PENDING_OR_UNAVAILABLE")
+            }
             val visible = if (health == null) validationVisible else validationVisible + ("alarmSource" to health) +
                 if (health["status"] == "CURRENT") emptyMap() else mapOf("status" to "UNKNOWN", "approvalId" to null)
             Revision(revision, row.getResource("active").uri == REVISION_PREFIX + revision,

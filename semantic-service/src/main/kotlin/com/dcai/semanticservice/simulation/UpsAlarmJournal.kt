@@ -47,7 +47,7 @@ internal class UpsAlarmJournal(private val shared: SharedUpsRevisions) {
             Instant.parse(row.getLiteral("received").string), row.getLiteral("raw").string)
     }
 
-    fun accept(body: String): UpsAlarmResult {
+    fun accept(body: String, receivedAt: Instant = Instant.now()): UpsAlarmResult {
         val value = parseObject(body, ALARM_FIELDS)
         require(value.integer("schemaVersion", 1..1) == 1)
         val version = value.integer("recordVersion", 1..2)
@@ -77,7 +77,7 @@ internal class UpsAlarmJournal(private val shared: SharedUpsRevisions) {
         """).apply {
             setLiteral("fingerprint", fingerprint)
             setLiteral("occurred", occurred.toString())
-            setLiteral("received", Instant.now().toString())
+            setLiteral("received", receivedAt.toString())
             setLiteral("raw", body)
         }
         fun stored() = shared.select("""
@@ -95,17 +95,18 @@ internal class UpsAlarmJournal(private val shared: SharedUpsRevisions) {
             mapOf("status" to if (previous == null) "accepted" else "duplicate", "receiptId" to receipt, "incidentId" to "INC-001"))
     }
 
-    fun heartbeat(body: String): UpsAlarmResult {
+    fun heartbeat(body: String, receivedAt: Instant = Instant.now()): UpsAlarmResult {
         val value = parseObject(body, setOf("schemaVersion", "sourceSystem", "sourceRecordId", "throughVersion"))
         value.integer("schemaVersion", 1..1)
         require(value.string("sourceSystem") == UPS_ALARM_SOURCE && value.string("sourceRecordId") == UPS_ALARM_RECORD)
         val version = value.integer("throughVersion", 0..2)
         shared.update("""
             DELETE { GRAPH <$UPS_ALARM_GRAPH> { <urn:ups:sender> <urn:ups:heartbeatAt> ?oldTime ; <urn:ups:advertised> ?oldVersion } }
-            INSERT { GRAPH <$UPS_ALARM_GRAPH> { <urn:ups:sender> <urn:ups:heartbeatAt> ?now ; <urn:ups:advertised> ?version } }
+            INSERT { GRAPH <$UPS_ALARM_GRAPH> { <urn:ups:sender> <urn:ups:heartbeatAt> ?latest ; <urn:ups:advertised> ?version } }
             WHERE {
               OPTIONAL { GRAPH <$UPS_ALARM_GRAPH> { <urn:ups:sender> <urn:ups:heartbeatAt> ?oldTime ; <urn:ups:advertised> ?oldVersion } }
-              BIND(NOW() AS ?now)
+              BIND("${receivedAt}"^^<http://www.w3.org/2001/XMLSchema#dateTime> AS ?received)
+              BIND(IF(BOUND(?oldTime) && ?oldTime > ?received, ?oldTime, ?received) AS ?latest)
               BIND(IF(BOUND(?oldVersion) && ?oldVersion > $version, ?oldVersion, $version) AS ?version)
             }
         """)
@@ -122,12 +123,13 @@ internal class UpsAlarmJournal(private val shared: SharedUpsRevisions) {
         val last = readings["urn:ups:heartbeatAt"]?.single()?.lexicalForm?.let(Instant::parse)
         fun highest(kind: String) = readings["urn:ups:$kind"]?.maxOfOrNull { it.int }
         val watermark = maxOf(highest("advertised") ?: 0, highest("alarmVersion") ?: 0)
+        val versions = readings["urn:ups:alarmVersion"].orEmpty().map { it.int }.toSet()
         val conflict = highest("conflictVersion")
         val status = when {
             conflict != null && conflict >= published -> "CONFLICT"
             last == null -> "DISCONNECTED"
             Duration.between(last, Instant.now()).seconds >= 15 -> "STALE"
-            published < watermark -> "CATCHING_UP"
+            published < watermark || (1..watermark).any { it !in versions } -> "CATCHING_UP"
             else -> "CURRENT"
         }
         return mapOf("status" to status, "lastSuccessAt" to last?.toString(), "advertisedVersion" to watermark, "publishedVersion" to published)

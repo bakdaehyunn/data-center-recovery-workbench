@@ -34,6 +34,9 @@ Recovery Chat의 [자연어 질의 모드](#codex-cli로-recovery-chat-실행하
 
 ## 운영 안정성
 
+단일 서버(4 vCPU / 8GB RAM)를 가정한 별도 운영 프로파일에서는 중요 UPS 경보 수신과 판단 처리를 분리합니다. Fuseki가 중단돼도 RabbitMQ가 정상이고 용량이 남으면 경보를 독립 접수하고, 처리기가 RDF 검증 및 리비전 게시 이후 완료 ACK하도록 구성했습니다. 큐의 접수 성공과 복귀 판단 완료는 구분하며, 최신 근거 반영이 확인되지 않았을 때는 판단을 유보합니다. 단일 브로커나 물리 호스트의 무중단·무손실 보장은 아닙니다. [전환 설계 및 검증 방법](docs/11_queued_recovery_architecture.md) (통합 장애 실험은 별도 실행 필요).
+
+
 교대 시간에 여러 운영자가 같은 사고의 상세와 근거를 반복해서 조회하는 상황을 가정했습니다. 같은 리비전의 조회 결과를 Redis로 공유해 Fuseki 중복 조회를 줄이고, Redis가 중단됐을 때 Fuseki 직접 조회로 전환되는지 검증했습니다.
 
 조회 API가 교체되는 동안에도 관제 조회를 이어갈 수 있는지 확인하기 위해 로컬 Kubernetes에서 API를 두 Pod로 실행했습니다. Pod 교체 중에도 판단과 근거가 같은 리비전에서 제공되는지 확인했습니다. [Kubernetes 검증](docs/06_verification_plan.md#공유-리비전과-kubernetes) · [Redis 장애 검증](docs/06_verification_plan.md#앱-redis-시험-결과)

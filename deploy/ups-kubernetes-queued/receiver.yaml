@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ups-receiver
+spec:
+  selector:
+    app: ups-receiver
+  ports:
+    - port: 18081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ups-receiver
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ups-receiver
+  template:
+    metadata:
+      labels:
+        app: ups-receiver
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      initContainers:
+        - name: loopback-proxy
+          image: alpine/socat@sha256:2b6b49e9000105672bf70648f8642801791374a24f549d30bed3c3115c13d24c
+          restartPolicy: Always
+          args: ["TCP-LISTEN:18081,fork,reuseaddr", "TCP:127.0.0.1:18080"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+      containers:
+        - name: receiver
+          image: dcai-ups-semantic:local
+          imagePullPolicy: Never
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms64m -Xmx256m"
+            - name: DCAI_UPS_SIMULATION_ROLE
+              value: receiver
+            - name: DCAI_UPS_PENDING_DIR
+              value: /pending-receipts
+            - name: DCAI_UPS_RABBIT_HOST
+              value: ups-rabbitmq
+            - name: DCAI_UPS_RABBIT_USER
+              valueFrom:
+                secretKeyRef: {name: ups-rabbitmq-auth, key: username}
+            - name: DCAI_UPS_RABBIT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: ups-rabbitmq-auth, key: password}
+            - name: DCAI_UPS_ALARM_TOKEN
+              valueFrom:
+                secretKeyRef: {name: ups-alarm-sender, key: token}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 250m, memory: 480Mi}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 18081}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health/live, port: 18081}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: pending
+              mountPath: /pending-receipts
+      volumes:
+        - name: pending
+          persistentVolumeClaim:
+            claimName: ups-pending-receipts

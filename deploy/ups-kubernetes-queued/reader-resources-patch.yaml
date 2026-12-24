@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ups-api
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: loopback-proxy
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+      containers:
+        - name: api
+          resources:
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {cpu: 500m, memory: 736Mi}
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: DCAI_UPS_PENDING_DIR
+              value: /pending-receipts
+          volumeMounts:
+            - name: pending
+              mountPath: /pending-receipts
+              readOnly: true
+      volumes:
+        - name: pending
+          persistentVolumeClaim:
+            claimName: ups-pending-receipts

@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ups-rabbitmq-config
+data:
+  rabbitmq.conf: |
+    vm_memory_high_watermark.absolute = 256MiB
+    disk_free_limit.absolute = 512MiB
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ups-rabbitmq
+spec:
+  selector:
+    app: ups-rabbitmq
+  ports:
+    - port: 5672
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ups-rabbitmq
+spec:
+  serviceName: ups-rabbitmq
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ups-rabbitmq
+  template:
+    metadata:
+      labels:
+        app: ups-rabbitmq
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4.1-alpine
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: ups-rabbitmq-auth
+                  key: username
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: ups-rabbitmq-auth
+                  key: password
+          ports:
+            - containerPort: 5672
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - name: broker-data
+              mountPath: /var/lib/rabbitmq
+            - name: config
+              mountPath: /etc/rabbitmq/conf.d/90-ups.conf
+              subPath: rabbitmq.conf
+              readOnly: true
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "check_running"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            periodSeconds: 15
+            timeoutSeconds: 5
+          startupProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            periodSeconds: 5
+            failureThreshold: 30
+      volumes:
+        - name: config
+          configMap:
+            name: ups-rabbitmq-config
+  volumeClaimTemplates:
+    - metadata:
+        name: broker-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

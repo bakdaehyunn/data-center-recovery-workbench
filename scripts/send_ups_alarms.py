@@ -64,6 +64,13 @@ def store(path, state):
         os.fsync(file.fileno())
     try:
         temp.replace(path)
+        # Persist the rename, not just the content; retries remain safe if a
+        # confirmed receipt precedes a lost checkpoint.
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     finally:
         temp.unlink(missing_ok=True)
 

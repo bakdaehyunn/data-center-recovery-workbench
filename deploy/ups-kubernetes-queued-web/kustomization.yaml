@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dcai-ups-revisions
+resources:
+  - ../ups-kubernetes-queued
+  - web.yaml
+configMapGenerator:
+  - name: ups-web-config
+    files:
+      - default.conf

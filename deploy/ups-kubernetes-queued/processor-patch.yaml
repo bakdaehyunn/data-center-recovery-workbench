@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ups-writer
+spec:
+  template:
+    spec:
+      containers:
+        - name: writer
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: 750m, memory: 1Gi}
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx512m"
+            - name: DCAI_UPS_INGRESS_MODE
+              value: queued
+            - name: DCAI_UPS_PENDING_DIR
+              value: /pending-receipts
+            - name: DCAI_UPS_RABBIT_HOST
+              value: ups-rabbitmq
+            - name: DCAI_UPS_RABBIT_USER
+              valueFrom:
+                secretKeyRef: {name: ups-rabbitmq-auth, key: username}
+            - name: DCAI_UPS_RABBIT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: ups-rabbitmq-auth, key: password}
+            - name: DCAI_UPS_ALARM_TOKEN
+              valueFrom:
+                secretKeyRef: {name: ups-alarm-sender, key: token}
+          volumeMounts:
+            - name: pending
+              mountPath: /pending-receipts
+      volumes:
+        - name: pending
+          persistentVolumeClaim:
+            claimName: ups-pending-receipts

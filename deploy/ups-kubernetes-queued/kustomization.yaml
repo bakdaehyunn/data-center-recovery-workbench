@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dcai-ups-revisions
+resources:
+  - ../ups-kubernetes-redis
+  - rabbitmq.yaml
+  - receiver.yaml
+  - receipts.yaml
+patches:
+  - path: processor-patch.yaml
+  - path: reader-resources-patch.yaml
+  - path: fuseki-resources-patch.yaml
+  - path: redis-resources-patch.yaml

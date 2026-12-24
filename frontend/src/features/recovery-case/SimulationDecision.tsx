@@ -78,6 +78,7 @@ export function SimulationAlarmSource({ review }: { review: SimulationReview }) 
   return (
     <dl className="recovery-source-facts">
       <div><dt>Alarm source</dt><dd>{alarmSyncLabels[source.status]}</dd></div>
+      {source.queueStatus === 'PENDING_OR_UNAVAILABLE' ? <div><dt>Queue processing</dt><dd>접수한 기록의 판단 반영 또는 수신 상태 확인을 기다리고 있습니다.</dd></div> : null}
       <div><dt>Last successful sync</dt><dd>{source.lastSuccessAt ?? '미확인'}</dd></div>
       <div><dt>Advertised / published version</dt><dd>{source.advertisedVersion} / {source.publishedVersion}</dd></div>
     </dl>

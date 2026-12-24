@@ -1,0 +1,11 @@
+# This is metadata (pending-receipt IDs), not a second event store.
+# Single-node RWO permits receiver, processor and readers on the same node to mount it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ups-pending-receipts
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 128Mi

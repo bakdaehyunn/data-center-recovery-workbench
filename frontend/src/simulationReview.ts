@@ -29,6 +29,7 @@ export type SimulationReview = {
     lastSuccessAt: string | null
     advertisedVersion: number
     publishedVersion: number
+    queueStatus?: 'PENDING_OR_UNAVAILABLE'
   }
   gates: { key: 'validation' | 'signoff' | 'operations' | 'alarm'; state: 'BLOCKED' | 'MISSING' | 'SATISFIED'; owner: string; evidenceId: string | null; openConditions: string[] }[]
   policyId: string
@@ -49,6 +50,7 @@ export async function loadSimulationReview(revisions: ReadonlySet<string>, signa
 }
 
 export function simulationHeadline(review: SimulationReview) {
+  if (review.alarmSource?.queueStatus === 'PENDING_OR_UNAVAILABLE') return '경보 접수와 판단 반영 사이에 미확인 기록이 있어 현재 판단을 유보합니다.'
   if (review.alarmSource && review.alarmSource.status !== 'CURRENT') return 'UPS 경보 원천을 확인할 수 없어 현재 복구 판단을 유보합니다.'
   if (review.status === 'UNKNOWN') return '최신 검증 상태를 확인할 수 없습니다.'
   if (review.approvalId) return '정상 운영 복귀 승인 기록이 확인됩니다.'

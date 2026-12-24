@@ -1,0 +1,12 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ups-fuseki
+spec:
+  template:
+    spec:
+      containers:
+        - name: fuseki
+          resources:
+            requests: {cpu: 500m, memory: 1024Mi}
+            limits: {cpu: 1000m, memory: 1536Mi}

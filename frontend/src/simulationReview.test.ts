@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { handoffNextChecks, handoffPath, type SimulationReview } from './simulationReview'
+import { handoffNextChecks, handoffPath, simulationHeadline, type SimulationReview } from './simulationReview'
 
 const review: SimulationReview = {
   revision: 'ups-test',
@@ -32,6 +32,15 @@ describe('Shift handoff', () => {
       label: '원천 연결과 최신 근거의 반영 여부를 확인합니다.',
       owner: null,
     })
+  })
+
+  it('does not confuse queued receipts with applied judgment', () => {
+    const pending: SimulationReview = {
+      ...review, status: 'UNKNOWN',
+      alarmSource: { ...review.alarmSource!, status: 'CATCHING_UP', queueStatus: 'PENDING_OR_UNAVAILABLE' },
+    }
+    expect(simulationHeadline(pending)).toContain('판단 반영')
+    expect(handoffNextChecks(pending)[0].owner).toBeNull()
   })
 
   it('distinguishes approval pending from approval recorded', () => {

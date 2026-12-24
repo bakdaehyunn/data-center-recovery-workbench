@@ -27,9 +27,19 @@ class UpsIngestionSimulation private constructor(
     private val fixtureDigest: String,
     internal val shared: SharedUpsRevisions?,
     private val externalToken: String?,
+    private val queueTransport: UpsAlarmTransport? = null,
+    private val pendingReceipts: UpsPendingReceipts? = null,
 ) : AutoCloseable {
     private val journal = externalToken?.let { UpsAlarmJournal(checkNotNull(shared)) }
     internal val acceptsAlarms = journal != null
+    internal val directAlarmIngress = acceptsAlarms && queueTransport == null
+    private val queueProcessor = queueTransport?.let {
+        UpsQueueProcessor(it, checkNotNull(pendingReceipts), write = { item ->
+            checkNotNull(journal).let { if (item.heartbeat) it.heartbeat(item.body, item.timestamp()) else it.accept(item.body, item.timestamp()) }
+        }, publish = { publishPendingAlarm() })
+    }
+    internal val consumesQueue = queueProcessor != null
+    internal fun processQueuedAlarm() { queueProcessor?.tick() }
 
     internal fun authorizedAlarmSender(header: String?): Boolean =
         externalToken != null && header != null && MessageDigest.isEqual(
@@ -219,7 +229,7 @@ class UpsIngestionSimulation private constructor(
         }
     }
 
-    override fun close() = lockChannel.close()
+    override fun close() { queueProcessor?.close(); lockChannel.close() }
 
     companion object {
         fun fromEnvironment(repoRoot: Path, env: Map<String, String> = System.getenv()): Pair<UpsIngestionSimulation, FusekiReadOnlyConfig>? {
@@ -242,6 +252,8 @@ class UpsIngestionSimulation private constructor(
                 else -> error("DCAI_UPS_SIMULATION_MODE must be manual or automatic")
             }
             val token = env["DCAI_UPS_ALARM_TOKEN"]
+            val queued = env["DCAI_UPS_INGRESS_MODE"] == "queued"
+            require(!queued || (role == "writer" && token != null)) { "Queued UPS processing requires the shared writer and alarm contract" }
             require(token == null || (role == "writer" && scenario == UpsScenario.NORMAL && token.length in 16..128)) {
                 "External UPS ingress requires a shared normal-scenario writer and an alarm token"
             }
@@ -269,7 +281,9 @@ class UpsIngestionSimulation private constructor(
                 checkNotNull(lock.tryLock()) { "UPS simulation already owns this state directory" }
                 return UpsIngestionSimulation(UpsIngestionScenario(schedule, scenario), mode == IngestionMode.AUTOMATIC,
                     graph, state.resolve("cursor"), lock, HexFormat.of().formatHex(digest.digest()),
-                    if (role == "writer") SharedUpsRevisions(fuseki) else null, token) to fuseki
+                    if (role == "writer") SharedUpsRevisions(fuseki) else null, token,
+                    if (queued) RabbitUpsAlarmTransport.fromEnvironment(env) else null,
+                    if (queued) checkNotNull(UpsPendingReceipts.fromEnvironment(env)) else null) to fuseki
             } catch (failure: Throwable) {
                 lock.close()
                 throw failure
