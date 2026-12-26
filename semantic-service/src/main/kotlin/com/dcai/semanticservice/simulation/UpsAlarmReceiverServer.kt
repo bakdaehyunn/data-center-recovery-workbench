@@ -60,8 +60,10 @@ internal class UpsAlarmReceiverServer(
                         UpsAlarmResult(400, mapOf("status" to "invalid_alarm"))
                     } catch (_: java.nio.charset.CharacterCodingException) {
                         UpsAlarmResult(400, mapOf("status" to "invalid_alarm"))
+                    } catch (_: UpsAlarmNotPublished) {
+                        UpsAlarmResult(503, mapOf("status" to "queue_unavailable", "publicationState" to "NOT_PUBLISHED"))
                     } catch (_: Exception) {
-                        UpsAlarmResult(503, mapOf("status" to "queue_unavailable"))
+                        UpsAlarmResult(503, mapOf("status" to "queue_unavailable", "publicationState" to "PUBLISH_UNCONFIRMED"))
                     }
                 }
             }

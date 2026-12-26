@@ -30,6 +30,7 @@ export type SimulationReview = {
     advertisedVersion: number
     publishedVersion: number
     queueStatus?: 'PENDING_OR_UNAVAILABLE'
+    queueReceiptSummary?: { unconfirmed: number; queued: number; quarantined: number; oldestAt?: string | null } | null
   }
   gates: { key: 'validation' | 'signoff' | 'operations' | 'alarm'; state: 'BLOCKED' | 'MISSING' | 'SATISFIED'; owner: string; evidenceId: string | null; openConditions: string[] }[]
   policyId: string

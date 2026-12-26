@@ -14,10 +14,12 @@ class UpsAlarmQueueTest {
         val events = mutableListOf<String>()
         val queue = ArrayDeque<UpsQueueDelivery>()
         var failPublish = false
+        var failBeforePublish = false
         var failQuarantine = false
         override fun ready() = Unit
         override fun submit(alarm: QueuedUpsAlarm) {
             events += "confirm"
+            if (failBeforePublish) throw UpsAlarmNotPublished()
             if (failPublish) error("no confirm")
             queue.addLast(UpsQueueDelivery(queue.size.toLong(), Gson().toJson(alarm).toByteArray()))
         }
@@ -72,8 +74,47 @@ class UpsAlarmQueueTest {
         assertEquals(1L, pending.count())
         transport.failPublish = false
         assertEquals(QueuedUpsAlarm.identity(false, body), receiver.accept(body, false).payload["receiptId"])
-        assertEquals(1L, pending.count())
+        assertEquals(2L, pending.count())
         assertEquals(1, transport.queue.size)
+        assertEquals(1, pending.summary().unconfirmed)
+        assertEquals(1, pending.summary().queued)
+        UpsQueueProcessor(transport, pending, { UpsAlarmResult(200, emptyMap()) }, {}, log = {}).tick()
+        assertTrue(pending.current())
+    }
+
+    @Test fun knownPrePublishFailureLeavesNoUncertainty() {
+        val pending = UpsPendingReceipts(Files.createTempDirectory("ups-pending"))
+        val transport = MemoryTransport().apply { failBeforePublish = true }
+        assertFails { UpsQueueReceiver(transport, pending).accept("{}", false) }
+        assertTrue(pending.current())
+    }
+
+    @Test fun completionCannotClearAnotherConfirmedAttemptOrBeRevivedByLateConfirmation() {
+        val directory = Files.createTempDirectory("ups-pending")
+        val receiver = UpsPendingReceipts(directory)
+        val processor = UpsPendingReceipts(directory)
+        val first = QueuedUpsAlarm.create(false, "{}", Instant.EPOCH)
+        val second = QueuedUpsAlarm.create(false, "{}", Instant.EPOCH.plusSeconds(1))
+        receiver.mark(first)
+        receiver.mark(second)
+        receiver.queued(second)
+        processor.complete(first)
+        receiver.queued(first)
+        assertEquals(1, receiver.summary().queued)
+        assertEquals(second.receivedAt, receiver.summary().oldestAt)
+        processor.complete(second)
+        assertTrue(receiver.current())
+    }
+
+    @Test fun successfulReplayResolvesALegacyReceiptMarker() {
+        val directory = Files.createTempDirectory("ups-legacy-pending")
+        val item = QueuedUpsAlarm.create(false, "{}", Instant.EPOCH.plusSeconds(1))
+        Files.writeString(directory.resolve(item.id), Instant.EPOCH.toString())
+        val pending = UpsPendingReceipts(directory)
+        assertEquals(1, pending.summary().unconfirmed)
+        pending.mark(item)
+        pending.complete(item)
+        assertTrue(pending.current())
     }
 
     @Test fun failedQuarantineNeverAcknowledgesAndInvalidRecordRemainsUnresolved() {
@@ -90,6 +131,7 @@ class UpsAlarmQueueTest {
         clock = clock.plusSeconds(1)
         processor.tick()
         assertEquals(listOf("quarantine", "ack"), transport.events.takeLast(2))
+        assertEquals(1, pending.summary().quarantined)
         assertFalse(pending.current())
         assertTrue(transport.queue.isEmpty())
     }

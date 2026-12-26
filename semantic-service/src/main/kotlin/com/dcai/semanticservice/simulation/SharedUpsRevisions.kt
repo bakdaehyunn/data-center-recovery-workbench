@@ -62,9 +62,16 @@ class SharedUpsRevisions internal constructor(config: FusekiReadOnlyConfig, priv
             val alarmVersion = (stored["externalAlarmVersion"] as? Number)?.toInt()
             val health = alarmVersion?.let {
                 val journal = UpsAlarmJournal(this).health(it)
-                if (pendingReceipts == null || pendingReceipts.current()) journal
-                else journal + mapOf("status" to (if (journal["status"] == "CONFLICT") "CONFLICT" else "CATCHING_UP"),
-                    "queueStatus" to "PENDING_OR_UNAVAILABLE")
+                val queue = pendingReceipts?.let { runCatching { it.summary() }.getOrNull() }
+                if (pendingReceipts == null || queue?.count == 0L) journal
+                else journal + mapOf(
+                    "status" to (if (journal["status"] == "CONFLICT") "CONFLICT" else "CATCHING_UP"),
+                    "queueStatus" to "PENDING_OR_UNAVAILABLE",
+                    "queueReceiptSummary" to queue?.let { summary -> mapOf(
+                        "unconfirmed" to summary.unconfirmed, "queued" to summary.queued,
+                        "quarantined" to summary.quarantined, "oldestAt" to summary.oldestAt,
+                    ) },
+                )
             }
             val visible = if (health == null) validationVisible else validationVisible + ("alarmSource" to health) +
                 if (health["status"] == "CURRENT") emptyMap() else mapOf("status" to "UNKNOWN", "approvalId" to null)

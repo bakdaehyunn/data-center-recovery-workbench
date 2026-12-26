@@ -79,6 +79,10 @@ export function SimulationAlarmSource({ review }: { review: SimulationReview }) 
     <dl className="recovery-source-facts">
       <div><dt>Alarm source</dt><dd>{alarmSyncLabels[source.status]}</dd></div>
       {source.queueStatus === 'PENDING_OR_UNAVAILABLE' ? <div><dt>Queue processing</dt><dd>접수한 기록의 판단 반영 또는 수신 상태 확인을 기다리고 있습니다.</dd></div> : null}
+      {source.queueReceiptSummary ? <>
+        <div><dt>Pending receipts</dt><dd>확인 불가 {source.queueReceiptSummary.unconfirmed}건 · 처리 대기 {source.queueReceiptSummary.queued}건 · 격리 {source.queueReceiptSummary.quarantined}건</dd></div>
+        {source.queueReceiptSummary.oldestAt ? <div><dt>Oldest receipt</dt><dd>{source.queueReceiptSummary.oldestAt}</dd></div> : null}
+      </> : null}
       <div><dt>Last successful sync</dt><dd>{source.lastSuccessAt ?? '미확인'}</dd></div>
       <div><dt>Advertised / published version</dt><dd>{source.advertisedVersion} / {source.publishedVersion}</dd></div>
     </dl>

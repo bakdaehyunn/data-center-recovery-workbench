@@ -8,66 +8,156 @@ import com.rabbitmq.client.Connection
 import com.rabbitmq.client.ConnectionFactory
 import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.HexFormat
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Marker metadata only: RabbitMQ holds the original payload. A missing/unreadable ledger is never current. */
+/** Receipt metadata only. RabbitMQ holds the original payload. */
 internal class UpsPendingReceipts(private val directory: Path, private val limit: Int = 10_000) {
+    private val gson = Gson()
+
+    data class Summary(val unconfirmed: Int, val queued: Int, val quarantined: Int, val oldestAt: String?) {
+        val count: Long get() = (unconfirmed + queued + quarantined).toLong()
+    }
+
+    private enum class State { PUBLISH_UNCONFIRMED, QUEUED, QUARANTINED }
+    private data class Entry(
+        val id: String,
+        val attemptId: String?,
+        val receivedAt: String,
+        val state: State,
+        val sourceRecordId: String? = null,
+        val recordVersion: Int? = null,
+    )
+
     fun initialize() { Files.createDirectories(directory) }
 
-    fun mark(id: String) {
-        val marker = path(id)
-        if (Files.exists(marker)) return
-        check(count() < limit) { "Pending receipt capacity reached" }
+    fun mark(alarm: QueuedUpsAlarm) = mutate {
+        val attempt = checkNotNull(alarm.attemptId)
+        val existing = entries()
+        // Reserve one recovery slot for resending an unresolved record at capacity.
+        check(existing.size < limit || (existing.size == limit && existing.any {
+            it.second.id == alarm.id && it.second.state == State.PUBLISH_UNCONFIRMED
+        })) { "Pending receipt capacity reached" }
+        val body = JsonParser.parseString(alarm.body).asJsonObject
+        val sourceId = body.get("sourceRecordId")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+        val version = body.get("recordVersion")?.takeIf { it.isJsonPrimitive }?.asString?.toIntOrNull()
+        write(path(alarm.id, attempt), Entry(alarm.id, attempt, alarm.receivedAt, State.PUBLISH_UNCONFIRMED, sourceId, version))
+    }
+
+    fun queued(alarm: QueuedUpsAlarm) = update(alarm, State.QUEUED)
+
+    fun quarantine(alarm: QueuedUpsAlarm) = update(alarm, State.QUARANTINED)
+
+    fun notPublished(alarm: QueuedUpsAlarm) = mutate {
+        Files.deleteIfExists(path(alarm.id, alarm.attemptId))
+        forceDirectory()
+    }
+
+    fun complete(alarm: QueuedUpsAlarm): List<String> = mutate {
+        Files.deleteIfExists(path(alarm.id, alarm.attemptId))
+        // A proven publication also resolves older, identical submissions with an unknown outcome.
+        // Leave other confirmed deliveries and quarantined work for their own resolution.
+        val reconciled = entries().filter { (_, entry) ->
+            entry.id == alarm.id && entry.state == State.PUBLISH_UNCONFIRMED &&
+                !Instant.parse(entry.receivedAt).isAfter(alarm.timestamp())
+        }
+        reconciled.forEach { (file, _) -> Files.deleteIfExists(file) }
+        forceDirectory()
+        reconciled.map { (_, entry) -> entry.attemptId ?: "legacy" }
+    }
+
+    fun summary(): Summary {
+        val entries = entries().map { it.second }
+        return Summary(
+            entries.count { it.state == State.PUBLISH_UNCONFIRMED },
+            entries.count { it.state == State.QUEUED },
+            entries.count { it.state == State.QUARANTINED },
+            entries.minOfOrNull { Instant.parse(it.receivedAt) }?.toString(),
+        )
+    }
+
+    fun count(): Long = summary().count
+    fun current(): Boolean = runCatching { count() == 0L }.getOrDefault(false)
+
+    private fun update(alarm: QueuedUpsAlarm, state: State) = mutate {
+        val file = path(alarm.id, alarm.attemptId)
+        val entry = read(file) ?: return@mutate
+        // A late confirmation must never revive a processed or quarantined attempt.
+        if (entry.state != State.QUARANTINED) write(file, entry.copy(state = state))
+    }
+
+    private fun entries() = Files.list(directory).use { files ->
+        files.filter { FILE.matches(it.fileName.toString()) }.toList().mapNotNull { file ->
+            read(file)?.let { file to it }
+        }
+    }
+
+    private fun read(file: Path): Entry? = try {
+        val name = file.fileName.toString()
+        val raw = Files.readString(file)
+        if (ID.matches(name) && !raw.startsWith("{")) {
+            Entry(name, null, Instant.parse(raw).toString(), State.PUBLISH_UNCONFIRMED)
+        } else {
+            gson.fromJson(raw, Entry::class.java).also {
+                require(path(it.id, it.attemptId) == file)
+                Instant.parse(it.receivedAt)
+                checkNotNull(it.state)
+            }
+        }
+    } catch (_: NoSuchFileException) { null }
+
+    private fun write(file: Path, entry: Entry) {
         val temporary = Files.createTempFile(directory, ".receipt-", ".tmp")
         try {
-            Files.writeString(temporary, Instant.now().toString(), StandardOpenOption.SYNC)
-            Files.move(temporary, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            Files.writeString(temporary, gson.toJson(entry), StandardOpenOption.SYNC)
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             forceDirectory()
         } finally { Files.deleteIfExists(temporary) }
     }
 
-    fun complete(id: String) {
-        Files.deleteIfExists(path(id))
-        forceDirectory()
+    private fun path(id: String, attemptId: String?): Path {
+        require(ID.matches(id) && (attemptId == null || ATTEMPT.matches(attemptId)))
+        return directory.resolve(if (attemptId == null) id else "$id.$attemptId")
     }
 
-    fun count(): Long = Files.list(directory).use { paths ->
-        paths.filter { ID.matches(it.fileName.toString()) }.count()
-    }
-
-    fun current(): Boolean = runCatching { count() == 0L }.getOrDefault(false)
-
-    private fun path(id: String): Path {
-        require(ID.matches(id))
-        return directory.resolve(id)
+    private fun <T> mutate(block: () -> T): T = synchronized(localWriters) {
+        FileChannel.open(directory.resolve(".receipt-lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            channel.lock().use { block() }
+        }
     }
 
     private fun forceDirectory() = FileChannel.open(directory, StandardOpenOption.READ).use { it.force(true) }
 
     companion object {
+        private val localWriters = Any()
         private val ID = Regex("[a-f0-9]{64}")
+        private val ATTEMPT = Regex("[a-f0-9-]{36}")
+        private val FILE = Regex("${ID.pattern}(?:\\.${ATTEMPT.pattern})?")
         fun fromEnvironment(env: Map<String, String>): UpsPendingReceipts? =
             env["DCAI_UPS_PENDING_DIR"]?.let { UpsPendingReceipts(Path.of(it)) }
     }
 }
 
-internal data class QueuedUpsAlarm(val id: String, val heartbeat: Boolean, val receivedAt: String, val body: String) {
+internal class UpsAlarmNotPublished(cause: Throwable? = null) : IllegalStateException("UPS alarm was not published", cause)
+
+internal data class QueuedUpsAlarm(val id: String, val heartbeat: Boolean, val receivedAt: String, val body: String, val attemptId: String? = null) {
     fun timestamp(): Instant = Instant.parse(receivedAt)
     fun valid(): Boolean = id == identity(heartbeat, body) && body.toByteArray(Charsets.UTF_8).size <= 4096 &&
-        runCatching { timestamp() }.isSuccess
+        runCatching { timestamp(); attemptId?.let(UUID::fromString) }.isSuccess
 
     companion object {
         fun identity(heartbeat: Boolean, body: String): String = HexFormat.of().formatHex(
             MessageDigest.getInstance("SHA-256").digest("$heartbeat\u0000$body".toByteArray(Charsets.UTF_8)),
         )
         fun create(heartbeat: Boolean, body: String, now: Instant = Instant.now()) =
-            QueuedUpsAlarm(identity(heartbeat, body), heartbeat, now.toString(), body)
+            QueuedUpsAlarm(identity(heartbeat, body), heartbeat, now.toString(), body, UUID.randomUUID().toString())
     }
 }
 
@@ -119,13 +209,13 @@ internal class RabbitUpsAlarmTransport(private val factory: ConnectionFactory) :
     override fun ready() { channel().queueDeclarePassive(QUEUE) }
 
     private fun confirmed(queue: String, id: String?, body: ByteArray, type: String) {
-        val ch = channel()
+        val ch = try { channel() } catch (failure: Exception) { throw UpsAlarmNotPublished(failure) }
         returned.set(false)
         val properties = AMQP.BasicProperties.Builder().deliveryMode(2).contentType("application/json")
             .messageId(id).type(type).build()
         ch.basicPublish("", queue, true, properties, body)
         ch.waitForConfirmsOrDie(3_000)
-        check(!returned.get()) { "RabbitMQ returned an unroutable message" }
+        if (returned.get()) throw UpsAlarmNotPublished()
     }
 
     override fun submit(alarm: QueuedUpsAlarm) =
@@ -181,18 +271,23 @@ internal class UpsQueueReceiver(private val transport: UpsAlarmTransport, privat
         require(body.toByteArray(Charsets.UTF_8).size <= 4096)
         val item = QueuedUpsAlarm.create(heartbeat, body)
         // Record uncertainty before attempting publish. A lost confirmation is not a success.
-        receipts.mark(item.id)
+        try { receipts.mark(item) } catch (failure: Exception) {
+            runCatching { receipts.notPublished(item) }
+            throw UpsAlarmNotPublished(failure)
+        }
         try { transport.submit(item) } catch (failure: Exception) {
+            if (failure is UpsAlarmNotPublished) receipts.notPublished(item)
             transport.reset()
             throw failure
         }
+        receipts.queued(item)
         return UpsAlarmResult(if (heartbeat) 200 else 202, mapOf(
-            "status" to "queued", "receiptId" to item.id, "processing" to "pending",
+            "status" to "queued", "receiptId" to item.id, "attemptId" to checkNotNull(item.attemptId), "processing" to "pending",
         ))
     }
 
     @Synchronized fun ready(): Boolean = runCatching {
-        check(receipts.count() < 10_000)
+        receipts.summary() // Keep the receiver reachable for replay while admission is at capacity.
         transport.ready()
         true
     }.getOrElse { transport.reset(); false }
@@ -227,11 +322,13 @@ internal class UpsQueueProcessor(
                 result == null || result.status in 400..499 -> {
                     // A bad record is retained before ACK; keep its marker unresolved for investigation.
                     transport.quarantine(delivery, "invalid_or_conflicting_record")
+                    item?.let(receipts::quarantine)
                     log("ups_queue_quarantined")
                 }
                 result.status in 200..299 -> {
                     if (!checkNotNull(item).heartbeat) publish()
-                    receipts.complete(item.id)
+                    val reconciled = receipts.complete(item)
+                    if (reconciled.isNotEmpty()) log("ups_queue_reconciled receiptId=${item.id} attemptId=${item.attemptId} resolved=${reconciled.joinToString(",")}")
                     log("ups_queue_published receiptId=${item.id}")
                 }
                 else -> error("UPS processing is unavailable")
