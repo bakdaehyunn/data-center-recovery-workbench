@@ -26,7 +26,7 @@ Recovery Chat의 [자연어 질의 모드](#codex-cli로-recovery-chat-실행하
 
 ### 4. Recovery Replay에서 승인까지의 판단 변화를 확인
 
-**Case Study → Recovery Replay**는 이 사고의 판단 변화를 보여주는 별도 합성 재생입니다. 캡처의 5단계에서는 재검증·서명·운영 조건이 모두 충족됐고, 오른쪽에 당시 승인 기록 `APPROVAL-001`과 승인에 사용된 근거 ID가 표시됩니다. 승인 원문은 **Original text**를 펼쳐 확인할 수 있습니다.
+**Case Study → Recovery Replay**에서 같은 사고의 판단 변화를 재생합니다. 작업지시 서명은 현재 유효한 A/B 전원 재검증 통과 기록을 참조해야 복귀 조건을 충족합니다. 캡처의 5단계에서는 이 검증과 서명에 더해 경보 해소와 전원 안정성 확인이 끝났고, 오른쪽에 승인 기록 `APPROVAL-001`과 근거 ID가 표시됩니다. 승인 원문은 **Original text**에서 확인할 수 있습니다.
 
 [![Recovery Replay의 최종 승인 시점과 승인 근거 패널](docs/assets/recovery-replay-approved.jpg)](docs/assets/recovery-replay-approved.jpg)
 
@@ -34,12 +34,11 @@ Recovery Chat의 [자연어 질의 모드](#codex-cli로-recovery-chat-실행하
 
 ## 운영 안정성
 
-단일 서버(4 vCPU / 8GB RAM)를 가정한 별도 운영 프로파일에서는 중요 UPS 경보 수신과 판단 처리를 분리합니다. Fuseki가 중단돼도 RabbitMQ가 정상이고 용량이 남으면 경보를 독립 접수하고, 처리기가 RDF 검증 및 리비전 게시 이후 완료 ACK하도록 구성했습니다. 큐의 접수 성공과 복귀 판단 완료는 구분하며, 최신 근거 반영이 확인되지 않았을 때는 판단을 유보합니다. 단일 브로커나 물리 호스트의 무중단·무손실 보장은 아닙니다. [전환 설계 및 검증 방법](docs/11_queued_recovery_architecture.md) (통합 장애 실험은 별도 실행 필요).
+**RabbitMQ**로 중요 UPS 경보의 접수와 판단 반영을 분리했습니다. Fuseki가 중단돼도 브로커가 정상이고 큐에 용량이 남으면 경보를 접수합니다. 처리기는 RDF 검증과 리비전 게시를 마친 뒤 RabbitMQ에 완료 ACK를 보냅니다. 12월 26일 Mac 장애 시험에서 중단 중 접수, 최신 근거가 반영될 때까지 판단 유보, 재전달 후 근거 중복 방지를 확인했습니다. 큐를 포함한 Kubernetes 시험은 클러스터 준비 단계에서 중단됐습니다. 단일 서버 4 vCPU / 8 GB RAM은 이 프로파일의 설계 예산입니다. [큐 설계와 Mac 시험 결과](docs/11_queued_recovery_architecture.md#적체와-복구-검증)
 
+**Redis**는 교대 시간에 여러 운영자가 같은 사고 상세와 근거를 반복해서 열 때 두 조회 API가 같은 리비전의 결과를 공유하도록 구성했습니다. Fuseki 반복 조회를 줄이고, Redis 중단 시 Fuseki 직접 조회로 전환되는지 검증했습니다. [Redis 장애 검증](docs/06_verification_plan.md#앱-redis-시험-결과)
 
-교대 시간에 여러 운영자가 같은 사고의 상세와 근거를 반복해서 조회하는 상황을 가정했습니다. 같은 리비전의 조회 결과를 Redis로 공유해 Fuseki 중복 조회를 줄이고, Redis가 중단됐을 때 Fuseki 직접 조회로 전환되는지 검증했습니다.
-
-조회 API가 교체되는 동안에도 관제 조회를 이어갈 수 있는지 확인하기 위해 로컬 Kubernetes에서 API를 두 Pod로 실행했습니다. Pod 교체 중에도 판단과 근거가 같은 리비전에서 제공되는지 확인했습니다. [Kubernetes 검증](docs/06_verification_plan.md#공유-리비전과-kubernetes) · [Redis 장애 검증](docs/06_verification_plan.md#앱-redis-시험-결과)
+**Kubernetes**에서는 교대 중 한 조회 Pod가 갑자기 종료돼도 `INC-001`의 판단과 근거를 계속 볼 수 있도록 조회 API를 두 Pod로 구성했습니다. 로컬 kind에서 조회 도중 Pod를 강제 종료했을 때 한 Pod 구성은 60회 중 연결 오류가 2회였고, 두 Pod 구성은 60회 모두 성공했습니다. 두 구성에서 판단과 근거의 리비전 불일치는 0건이었습니다. [Pod 교체 측정 결과](docs/06_verification_plan.md#pod-교체-측정-결과)
 
 ## 검증과 문서
 
@@ -95,7 +94,7 @@ curl -fsS -X POST -H 'X-UPS-Simulation-Control: advance' \
   http://127.0.0.1:18082/semantic/ups-simulation/advance
 ```
 
-이후 명령을 한 번씩 더 실행하고 사고 상세를 새로고침하면 재검증 통과부터 최종 승인까지 판단 변화를 확인할 수 있습니다. Compose 프로젝트별 볼륨에 진행 위치가 저장됩니다. 첫 장면부터 보려면 새 프로젝트 이름을 사용합니다. 다른 실행과 포트가 겹치면 `UPS_API_PORT`와 프런트엔드 API 주소를 함께 변경합니다. **Case Study → Recovery Replay**에서 `INC-001`을 선택하면 다섯 시점의 판단을 독립적으로 재생할 수 있습니다. **Diagnostics**에는 그래프와 로컬 검토 화면이 있습니다.
+다음 시점으로 진행하려면 위 명령을 한 번 실행한 뒤 사고 상세를 새로고침합니다. Compose 프로젝트별 볼륨에 진행 위치가 저장됩니다. 첫 장면부터 보려면 새 프로젝트 이름을 사용합니다. 다른 실행과 포트가 겹치면 `UPS_API_PORT`와 프런트엔드 API 주소를 함께 변경합니다. **Case Study → Recovery Replay**에서 `INC-001`을 선택하면 다섯 시점의 판단을 독립적으로 재생할 수 있습니다. **Diagnostics**에는 그래프와 로컬 검토 화면이 있습니다.
 
 ### 시나리오 설정
 
