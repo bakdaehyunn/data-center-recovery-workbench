@@ -217,7 +217,7 @@ function CodexAnswer({ reply, onOpen }: {
     : reply.timeScope === 'compare' ? reply.headline : codexReadiness(reply.facts.readiness)
   return <section className="codex-brief" aria-label="Recovery assessment">
     <h2>{heading}</h2>
-    <p className="runbook-record">{reply.incidentId} · {codexDecisionLabel(reply.facts.readiness)}{reply.facts.asOf ? ` · As of ${reply.facts.asOf}` : ''}</p>
+    <p className="runbook-record">{reply.incidentId} · {codexDecisionLabel(reply.facts.readiness)}{reply.facts.stageLabel ? ` · 기록 단계: ${koreanValue(reply.facts.stageLabel)}` : ''}{reply.facts.asOf ? ` · As of ${reply.facts.asOf}` : ''}</p>
     <h3>판단 근거</h3>
     <ul className="runbook-checks">{rows(reply.evidence)}</ul>
     {reply.exceptions.length ? <>
