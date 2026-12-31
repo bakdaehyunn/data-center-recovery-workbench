@@ -171,7 +171,6 @@ class PrivateSemanticQueryEndpointServer(
                         CodexRecoveryChat.Source(id, "Recovery case", row.filterKeys { it in setOf("incidentId", "requestTitle", "stageLabel", "assetId") })
                     }.distinctBy { it.id }.take(100)
                 }
-                check(candidates.isNotEmpty())
                 PrivateSemanticQueryResponse(200, chat.reply(checkNotNull(body), candidates, ::recoveryChatSnapshot).mapNotNull { (key, value) -> value?.let { key to it } }.toMap())
             } catch (_: Exception) {
                 log("Recovery Chat could not produce a verified Codex answer.")

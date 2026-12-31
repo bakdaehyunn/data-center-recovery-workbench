@@ -5,7 +5,7 @@ export type CodexFacts = { readiness: string; asOf?: string; revision?: string; 
 export type CodexAnswerRow = { text: string; citations: string[] }
 export type CodexReply =
   | { status: 'answered'; incidentId: string; facts: CodexFacts; headline: string; timeScope: string; evidence: CodexAnswerRow[]; exceptions: CodexAnswerRow[]; nextActions: CodexAnswerRow[]; sources: CodexSource[] }
-  | { status: 'queue' | 'clarify' | 'busy' | 'event-unavailable' | 'unavailable'; incidentId?: string; facts?: CodexFacts; sources?: CodexSource[] }
+  | { status: 'queue' | 'clarify' | 'busy' | 'event-unavailable' | 'unavailable'; incidentId?: string; facts?: CodexFacts; sources?: CodexSource[]; reason?: string; requestedIncidentId?: string; incidentIds?: string[]; contextIncidentId?: string; candidateIncidentId?: string }
 
 export const codexChatEnabled = import.meta.env.VITE_RECOVERY_CODEX_CHAT === 'true'
 
@@ -51,4 +51,27 @@ export function codexDecisionLabel(status: string) {
     case 'NEEDS_REVIEW': return '복구 조건 확인 대기'
     default: return '복구 판단 유보'
   }
+}
+
+// Clarification is not a recovery decision, and does not change the active case.
+export function codexClarification(reply: {
+  reason?: string
+  requestedIncidentId?: string
+  incidentIds?: string[]
+  contextIncidentId?: string
+  candidateIncidentId?: string
+}) {
+  if (reply.reason === 'incident-not-found' && reply.requestedIncidentId) {
+    return `${reply.requestedIncidentId} 사고를 현재 조회 대상에서 확인할 수 없습니다. 사고 번호를 다시 확인해 주세요.`
+  }
+  if (reply.reason === 'multiple-incidents' && reply.incidentIds?.length) {
+    return `${reply.incidentIds.join(', ')} 중 어느 사고를 조회할까요? 사고 번호 하나를 입력해 주세요.`
+  }
+  if (reply.reason === 'context-switch' && reply.contextIncidentId && reply.candidateIncidentId) {
+    return `앞서 확인한 ${reply.contextIncidentId} 사고와 다른 ${reply.candidateIncidentId} 사고를 말씀하시는 건가요? 조회할 사고 번호를 입력해 주세요.`
+  }
+  if (reply.reason === 'confirm-incident' && reply.candidateIncidentId) {
+    return `${reply.candidateIncidentId} 사고를 말씀하시는 건가요? 맞다면 사고 번호를 입력해 주세요.`
+  }
+  return '어떤 사고인지 확인할 수 없습니다. 사고 번호를 입력하거나 대기 목록에서 선택하세요.'
 }

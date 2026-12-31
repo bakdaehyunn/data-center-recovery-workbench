@@ -36,6 +36,138 @@ class CodexRecoveryChatTest {
         }
     }
 
+    private val secondIncident = CodexRecoveryChat.Source("INC-002", "Recovery case", mapOf("incidentId" to "INC-002"))
+
+    @Test
+    fun explicitIdLocksLookupEvenWhenModelReturnsDifferentExistingIncident() {
+        withChat({ _, data, _ ->
+            val input = data as Map<*, *>
+            assertEquals("INC-001", input["lockedIncidentId"])
+            val offered = (input["incidents"] as List<*>).filterIsInstance<Map<*, *>>()
+            assertEquals(listOf("INC-001"), offered.map { it["id"] })
+            jsonObject("""{"mode":"incident","incidentId":"INC-002","timeScope":"current","eventId":""}""")
+        }) { chat ->
+            val body = jsonObject("""{"question":"inc_001 복구됐어?","incidentId":"INC-002","revision":"R2","snapshotId":"S2"}""")
+            val reply = chat.reply(body, listOf(incident, secondIncident)) { id, revision, snapshotId ->
+                assertEquals("INC-001", id)
+                assertEquals(null, revision)
+                assertEquals(null, snapshotId)
+                snapshot("BLOCKED", decision(gate("validation", "BLOCKED", "VAL-001")),
+                    source("VAL-001", "Validation record", "validationStatus" to "FAILED"))
+            }
+            assertEquals("answered", reply["status"])
+            assertEquals("INC-001", reply["incidentId"])
+            assertTrue("재검증: 실패" in text(reply))
+            assertFalse("INC-002" in reply.toString())
+        }
+    }
+
+    @Test
+    fun missingExplicitIdNeverInvokesModelOrSubstitutesContext() {
+        withChat({ _, _, _ -> error("Model must not be invoked") }) { chat ->
+            val reply = chat.reply(jsonObject("""{"question":"INC-999 복구 확인","incidentId":"INC-002"}"""),
+                listOf(secondIncident)) { _, _, _ -> error("No lookup allowed") }
+            assertEquals("clarify", reply["status"])
+            assertEquals("incident-not-found", reply["reason"])
+            assertEquals("INC-999", reply["requestedIncidentId"])
+            assertFalse(reply.containsKey("facts"))
+        }
+    }
+
+    @Test
+    fun multipleExplicitIdsRequireClarificationBeforeAnyLookup() {
+        withChat({ _, _, _ -> error("Model must not be invoked") }) { chat ->
+            val reply = chat.reply(jsonObject("""{"question":"INC-001과 INC-002 중 뭘 복구해?"}"""),
+                listOf(incident, secondIncident)) { _, _, _ -> error("No lookup allowed") }
+            assertEquals("clarify", reply["status"])
+            assertEquals("multiple-incidents", reply["reason"])
+            assertEquals(listOf("INC-001", "INC-002"), reply["incidentIds"])
+            assertFalse(reply.containsKey("facts"))
+        }
+    }
+
+    @Test
+    fun repeatedNormalizedIdIsOneExplicitTargetAndLongIdsRemainIntact() {
+        val generated = source("INC-GEN-SCN-20260611", "Recovery case", "incidentId" to "INC-GEN-SCN-20260611")
+        withChat({ _, _, _ -> jsonObject("""{"mode":"queue","incidentId":"","timeScope":"current","eventId":""}""") }) { chat ->
+            val reply = chat.reply(jsonObject("""{"question":"inc_gen_scn_20260611와 INC-GEN-SCN-20260611의 상태"}"""),
+                listOf(incident, generated)) { id, _, _ ->
+                assertEquals(generated.id, id)
+                CodexRecoveryChat.Snapshot("UNKNOWN", "2026-06-09T00:00:00Z", "R1", listOf(generated))
+            }
+            assertEquals("answered", reply["status"])
+            assertEquals(generated.id, reply["incidentId"])
+        }
+    }
+
+    @Test
+    fun contextualQuestionCannotSilentlySwitchToAnotherIncident() {
+        withChat({ _, _, _ -> jsonObject("""{"mode":"incident","incidentId":"INC-002","timeScope":"current","eventId":""}""") }) { chat ->
+            val reply = chat.reply(jsonObject("""{"question":"그러면 지금은 복구됐어?","incidentId":"INC-001"}"""),
+                listOf(incident, secondIncident)) { _, _, _ -> error("Confirm before loading") }
+            assertEquals("clarify", reply["status"])
+            assertEquals("context-switch", reply["reason"])
+            assertEquals("INC-001", reply["contextIncidentId"])
+            assertEquals("INC-002", reply["candidateIncidentId"])
+            assertFalse(reply.containsKey("facts"))
+        }
+    }
+
+    @Test
+    fun noContextWithMultipleCandidatesRequiresConfirmationUnlessTitleIsUnique() {
+        val named = secondIncident.copy(fields = secondIncident.fields + ("requestTitle" to "냉각수 공급 불안정"))
+        withChat({ _, _, _ -> jsonObject("""{"mode":"incident","incidentId":"INC-002","timeScope":"current","eventId":""}""") }) { chat ->
+            val candidates = listOf(incident, named)
+            val ambiguous = chat.reply(jsonObject("""{"question":"복구됐어?"}"""), candidates) { _, _, _ ->
+                error("Unconfirmed target must not be loaded")
+            }
+            assertEquals("confirm-incident", ambiguous["reason"])
+            assertEquals("INC-002", ambiguous["candidateIncidentId"])
+            assertFalse(ambiguous.containsKey("facts"))
+            val confirmed = chat.reply(jsonObject("""{"question":"냉각수 공급 불안정 사고는 복구됐어?","incidentId":"INC-001","revision":"R1"}"""), candidates) { id, revision, _ ->
+                assertEquals("INC-002", id)
+                assertEquals(null, revision)
+                CodexRecoveryChat.Snapshot("UNKNOWN", "2026-06-09T00:00:00Z", "R1", listOf(named))
+            }
+            assertEquals("answered", confirmed["status"])
+            assertEquals("INC-002", confirmed["incidentId"])
+        }
+    }
+
+    @Test
+    fun emptyCandidateListReportsExplicitIdNotFoundWithoutAnyLookup() {
+        withChat({ _, _, _ -> error("Model must not be invoked") }) { chat ->
+            val reply = chat.reply(jsonObject("""{"question":"INC-001 상태"}"""), emptyList()) { _, _, _ ->
+                error("No lookup allowed")
+            }
+            assertEquals("incident-not-found", reply["reason"])
+            assertEquals("INC-001", reply["requestedIncidentId"])
+        }
+    }
+
+    @Test
+    fun sameContextUsesExistingRevisionAndAmbiguousIntentDoesNotLoad() {
+        var ambiguous = false
+        withChat({ _, _, _ ->
+            if (ambiguous) jsonObject("""{"mode":"clarify","incidentId":"","timeScope":"current","eventId":""}""") else intent()
+        }) { chat ->
+            val body = jsonObject("""{"question":"지금은 어떤 상태야?","incidentId":"INC-001","revision":"R1","snapshotId":"S1"}""")
+            val reply = chat.reply(body, listOf(incident, secondIncident)) { id, revision, snapshotId ->
+                assertEquals("INC-001", id)
+                assertEquals("R1", revision)
+                assertEquals("S1", snapshotId)
+                snapshot("BLOCKED", decision(gate("validation", "BLOCKED", null)))
+            }
+            assertEquals("answered", reply["status"])
+            assertEquals("INC-001", reply["incidentId"])
+            ambiguous = true
+            val unclear = chat.reply(jsonObject("""{"question":"그 사고 어때?"}"""),
+                listOf(incident, secondIncident)) { _, _, _ -> error("No lookup allowed") }
+            assertEquals("clarify", unclear["status"])
+            assertFalse(unclear.containsKey("facts"))
+        }
+    }
+
     @Test
     fun failedValidationIsRenderedFromTheGateWithoutModelProse() {
         var calls = 0

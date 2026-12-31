@@ -28,6 +28,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -473,6 +474,94 @@ class PrivateSemanticQueryEndpointTest {
             assertEquals(200, response.statusCode())
             assertTrue(response.body().contains("\"queryId\":\"fixtureNamedGraphInventory\""))
             assertTrue(response.body().contains("\"resultType\":\"named-graph-inventory\""))
+        }
+    }
+
+    @Test
+    fun recoveryChatHttpBoundaryNeverLoadsAnotherIncidentThanTheExplicitId() {
+        val temp = Files.createTempDirectory("recovery-chat-http")
+        try {
+            // A local, deterministic Codex substitute returns the wrong but existing ID.
+            // No credentials, network calls or live model are needed for this regression.
+            val fake = temp.resolve("fake-codex")
+            Files.writeString(fake, """
+                #!/bin/sh
+                while [ "${'$'}#" -gt 0 ]; do
+                  if [ "${'$'}1" = "--output-last-message" ]; then
+                    printf '%s' '{"mode":"incident","incidentId":"INC-002","timeScope":"current","eventId":""}' > "${'$'}2"
+                    exit 0
+                  fi
+                  shift
+                done
+                exit 1
+            """.trimIndent() + "\n")
+            check(fake.toFile().setExecutable(true))
+            val runbooks = temp.resolve("runbooks.json")
+            Files.writeString(runbooks, "[]")
+            val queries = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Map<String, String>>>())
+            fun row(id: String) = mapOf(
+                "graph" to "urn:test:graph",
+                "incident" to "urn:test:incident:$id",
+                "incidentId" to id,
+                "asset" to "urn:test:asset:$id",
+                "assetId" to "ASSET-$id",
+                "zone" to "urn:test:zone",
+                "zoneId" to "ZONE-A",
+                "stage" to "urn:test:stage",
+                "sourceRecord" to "urn:test:source:$id",
+                "requestTitle" to "Incident $id",
+                "restoreReadinessStatus" to if (id == "INC-001") "BLOCKED" else "APPROVAL_RECORDED",
+            )
+            val executor = object : ReadOnlyQueryExecutor {
+                override fun execute(queryId: String) = execute(queryId, emptyMap())
+                override fun execute(queryId: String, parameters: Map<String, String>): QueryExecutionReport {
+                    queries += queryId to parameters
+                    val records = when (queryId) {
+                        "semanticFollowUpQueueList" -> listOf(row("INC-001"), row("INC-002"))
+                        "semanticFollowUpDetail" -> listOf(row(parameters.getValue("incidentIdParam")))
+                        else -> emptyList()
+                    }
+                    return QueryExecutionReport(queryId, QueryMode.SELECT, rows = records)
+                }
+            }
+            val endpoint = PrivateSemanticQueryEndpoint(
+                queryExecutor = executor,
+                queryResultShaper = QueryResultShaper(manifestWith("semanticFollowUpQueueList",
+                    "semanticFollowUpDetail", "semanticIncidentEvidence", "semanticIncidentTimeline")),
+            )
+            PrivateSemanticQueryEndpointServer(
+                endpoint = endpoint,
+                config = PrivateSemanticQueryEndpointServerConfig(port = 0),
+                codexChat = fake.toString() to runbooks,
+            ).use { server ->
+                server.start()
+                val client = HttpClient.newHttpClient()
+                fun ask(question: String, context: String): com.google.gson.JsonObject {
+                    val response = client.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:${server.address.port}/semantic/recovery-chat"),
+                    ).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(
+                        JsonPayloadWriter.write(mapOf("question" to question, "incidentId" to context)),
+                    )).build(), HttpResponse.BodyHandlers.ofString())
+                    assertEquals(200, response.statusCode(), response.body())
+                    return jsonObject(response.body())
+                }
+                val reply = ask("INC-001 복구 상태", "INC-002")
+                assertEquals("answered", reply.text("status"))
+                assertEquals("INC-001", reply.text("incidentId"))
+                assertEquals("BLOCKED", reply.getAsJsonObject("facts").text("readiness"))
+                val detailQueries = queries.filter { it.first != "semanticFollowUpQueueList" }
+                assertEquals(3, detailQueries.size)
+                assertTrue(detailQueries.all { it.second["incidentIdParam"] == "INC-001" })
+                queries.clear()
+                val missing = ask("INC-999 복구 상태", "INC-002")
+                assertEquals("clarify", missing.text("status"))
+                assertEquals("incident-not-found", missing.text("reason"))
+                assertEquals("INC-999", missing.text("requestedIncidentId"))
+                assertEquals(listOf("semanticFollowUpQueueList"), queries.map { it.first })
+                assertTrue(!missing.has("facts"))
+            }
+        } finally {
+            temp.toFile().deleteRecursively()
         }
     }
 
