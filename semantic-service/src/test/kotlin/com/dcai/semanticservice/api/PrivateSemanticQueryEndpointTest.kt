@@ -489,6 +489,7 @@ class PrivateSemanticQueryEndpointTest {
                 prompt=${'$'}(cat)
                 response='{"mode":"incident","incidentId":"INC-002","timeScope":"current","eventId":""}'
                 case "${'$'}prompt" in
+                  *'우선순위'*) response='{"mode":"review","incidentId":"INC-101","timeScope":"current","eventId":""}' ;;
                   *'그 사고의 복구 상태'*) response='{"mode":"incident","incidentId":"INC-101","timeScope":"current","eventId":""}' ;;
                 esac
                 while [ "${'$'}#" -gt 0 ]; do
@@ -546,11 +547,11 @@ class PrivateSemanticQueryEndpointTest {
             ).use { server ->
                 server.start()
                 val client = HttpClient.newHttpClient()
-                fun ask(question: String, context: String, status: Int = 200): com.google.gson.JsonObject {
+                fun ask(question: String, context: String, status: Int = 200, snapshotId: String? = null): com.google.gson.JsonObject {
                     val response = client.send(HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:${server.address.port}/semantic/recovery-chat"),
                     ).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(
-                        JsonPayloadWriter.write(mapOf("question" to question, "incidentId" to context)),
+                        JsonPayloadWriter.write(mapOf("question" to question, "incidentId" to context, "snapshotId" to snapshotId)),
                     )).build(), HttpResponse.BodyHandlers.ofString())
                     assertEquals(status, response.statusCode(), response.body())
                     return jsonObject(response.body())
@@ -575,6 +576,15 @@ class PrivateSemanticQueryEndpointTest {
                 assertEquals("INC-101", followUp.text("incidentId"))
                 assertEquals("semanticFollowUpQueueList", queries.first().first)
                 assertTrue(queries.drop(1).all { it.second["incidentIdParam"] == "INC-101" })
+                queries.clear()
+                val review = ask("INC-101 우선순위", "INC-002")
+                assertEquals("review", review.text("status"))
+                assertTrue(!review.has("reviewPriority"))
+                assertEquals(List(2) { "semanticFollowUpDetail" to mapOf("incidentIdParam" to "INC-101") }, queries.toList())
+                queries.clear()
+                val badSnapshot = ask("INC-101 우선순위", "INC-101", status = 503, snapshotId = "missing")
+                assertEquals("unavailable", badSnapshot.text("status"))
+                assertEquals(listOf("semanticFollowUpDetail"), queries.map { it.first })
                 queries.clear()
                 val missing = ask("INC-999 복구 상태", "INC-002")
                 assertEquals("clarify", missing.text("status"))

@@ -13,7 +13,7 @@ import org.apache.jena.vocabulary.RDF
 internal object ReviewPriorityAssessment {
     private val gson = Gson()
     private const val policyId = "REVIEW-PRIORITY"
-    private const val policyVersion = "1.0.0"
+    private const val policyVersion = "1.1.0"
 
     private data class Decision(val status: String, val rule: String, val reason: String, val sources: List<Resource>, val missing: String? = null)
 
@@ -47,6 +47,20 @@ internal object ReviewPriorityAssessment {
             model.value(impact, Dcai.hasMitigationState) in setOf("service-outage", "service-interrupted", "down")
         }
         if (outage != null) return Decision("IMMEDIATE_REVIEW", "SERVICE_INTERRUPTED", "서비스 중단이 기록됐습니다.", listOf(outage.first, outage.second))
+
+        val validationByFact = trusted.filter { model.contains(it, RDF.type, Dcai.ValidationEvidence) }
+            .flatMap { record ->
+                model.listObjectsOfProperty(record, Dcai.supportsFact).toList()
+                    .filter { it.isURIResource }.map { it.asResource() to record }
+            }.groupBy({ it.first }, { it.second })
+        val contradictoryRecords = validationByFact.values.flatMap { records ->
+            val passing = records.filter { model.value(it, Dcai.hasValidationStatus)?.trim()?.lowercase() in setOf("pass", "passed") }
+            val failing = records.filter { model.value(it, Dcai.hasValidationStatus)?.trim()?.lowercase() in setOf("fail", "failed") }
+            if (passing.isNotEmpty() && failing.isNotEmpty()) passing + failing else emptyList()
+        }.distinct()
+        if (contradictoryRecords.isNotEmpty()) return Decision("ASSESSMENT_DEFERRED", "VALIDATION_CONFLICT",
+            "같은 사실의 검증 기록에 통과와 실패가 함께 남아 있습니다.",
+            contradictoryRecords, "충돌을 해소한 검증 결과")
 
         val conflicts = recent.filter {
             model.value(it, Dcai.hasValidationStatus) in setOf("conflicting-validation", "secondary-validation-conflict", "conflict", "conflicting")

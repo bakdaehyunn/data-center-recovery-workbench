@@ -223,11 +223,13 @@ class PrivateSemanticQueryEndpointServer(
 
     private fun recoveryChatReviewPriority(incident: String, pin: String?, snapshotId: String?): Map<*, *>? = graphAccess.read {
         val revision = sharedUpsRevisions?.resolve(pin)
-        if ((sharedUpsRevisions != null && revision == null) || (pin != null && revision?.id != pin)) return@read null
-        if (upsSimulation?.available == false ||
-            snapshotId != null && snapshotId != (revision?.id ?: upsSimulation?.revision)) return@read null
-        recoveryChatRows("semanticFollowUpQueueList", null, revision)
-            .firstOrNull { it["incidentId"] == incident }?.get("reviewPriority") as? Map<*, *>
+        check(sharedUpsRevisions == null || revision != null)
+        check(pin == null || revision?.id == pin)
+        check(upsSimulation?.available != false)
+        check(snapshotId == null || snapshotId == (revision?.id ?: upsSimulation?.revision))
+        val record = checkNotNull(recoveryChatRows("semanticFollowUpDetail", incident, revision)
+            .firstOrNull { it["incidentId"] == incident })
+        record["reviewPriority"]?.let { it as Map<*, *> }
     }
 
     private fun recoveryChatSnapshot(incident: String, pin: String?, snapshotId: String?): CodexRecoveryChat.Snapshot? = graphAccess.read {
