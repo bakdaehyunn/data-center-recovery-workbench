@@ -30,7 +30,7 @@ internal class CodexRecoveryChat(
     // Keep the accepted ID spellings aligned with the rule-based Recovery Chat.
     private val incidentReference = Regex("""(?:\binc|ㅏ\s*nc)[\s_-]+([a-z0-9]+(?:[-_][a-z0-9]+)*)""", RegexOption.IGNORE_CASE)
 
-    private fun explicitIncidentIds(question: String): Set<String> =
+    fun explicitIncidentIds(question: String): Set<String> =
         incidentReference.findAll(question)
             .map { "INC-" + it.groupValues[1].replace('_', '-').uppercase(java.util.Locale.ROOT) }
             .toSet()
@@ -47,7 +47,7 @@ internal class CodexRecoveryChat(
         val requestedIncidentId = references.singleOrNull()
         val explicitIncident = requestedIncidentId?.let { id -> candidates.firstOrNull { it.id == id } }
         if (requestedIncidentId != null && explicitIncident == null) {
-            // The candidate list is the verified query scope, not proof that an ID never existed.
+            // The explicit lookup covers the current readable graph, not every historical revision.
             return mapOf("status" to "clarify", "reason" to "incident-not-found", "requestedIncidentId" to requestedIncidentId)
         }
         if (candidates.isEmpty()) return mapOf("status" to "clarify")

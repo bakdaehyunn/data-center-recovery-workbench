@@ -478,7 +478,7 @@ class PrivateSemanticQueryEndpointTest {
     }
 
     @Test
-    fun recoveryChatHttpBoundaryNeverLoadsAnotherIncidentThanTheExplicitId() {
+    fun recoveryChatHttpBoundaryUsesExactIdIndependentlyOfBoundedCandidates() {
         val temp = Files.createTempDirectory("recovery-chat-http")
         try {
             // A local, deterministic Codex substitute returns the wrong but existing ID.
@@ -486,9 +486,14 @@ class PrivateSemanticQueryEndpointTest {
             val fake = temp.resolve("fake-codex")
             Files.writeString(fake, """
                 #!/bin/sh
+                prompt=${'$'}(cat)
+                response='{"mode":"incident","incidentId":"INC-002","timeScope":"current","eventId":""}'
+                case "${'$'}prompt" in
+                  *'그 사고의 복구 상태'*) response='{"mode":"incident","incidentId":"INC-101","timeScope":"current","eventId":""}' ;;
+                esac
                 while [ "${'$'}#" -gt 0 ]; do
                   if [ "${'$'}1" = "--output-last-message" ]; then
-                    printf '%s' '{"mode":"incident","incidentId":"INC-002","timeScope":"current","eventId":""}' > "${'$'}2"
+                    printf '%s' "${'$'}response" > "${'$'}2"
                     exit 0
                   fi
                   shift
@@ -512,13 +517,18 @@ class PrivateSemanticQueryEndpointTest {
                 "requestTitle" to "Incident $id",
                 "restoreReadinessStatus" to if (id == "INC-001") "BLOCKED" else "APPROVAL_RECORDED",
             )
+            val existingIds = (1..101).map { "INC-" + it.toString().padStart(3, '0') }
             val executor = object : ReadOnlyQueryExecutor {
                 override fun execute(queryId: String) = execute(queryId, emptyMap())
                 override fun execute(queryId: String, parameters: Map<String, String>): QueryExecutionReport {
                     queries += queryId to parameters
                     val records = when (queryId) {
-                        "semanticFollowUpQueueList" -> listOf(row("INC-001"), row("INC-002"))
-                        "semanticFollowUpDetail" -> listOf(row(parameters.getValue("incidentIdParam")))
+                        "semanticFollowUpQueueList" -> existingIds.map(::row)
+                        "semanticFollowUpDetail" -> {
+                            val id = parameters.getValue("incidentIdParam")
+                            if (id == "INC-503") error("Graph unavailable")
+                            if (id in existingIds) listOf(row(id)) else emptyList()
+                        }
                         else -> emptyList()
                     }
                     return QueryExecutionReport(queryId, QueryMode.SELECT, rows = records)
@@ -536,29 +546,50 @@ class PrivateSemanticQueryEndpointTest {
             ).use { server ->
                 server.start()
                 val client = HttpClient.newHttpClient()
-                fun ask(question: String, context: String): com.google.gson.JsonObject {
+                fun ask(question: String, context: String, status: Int = 200): com.google.gson.JsonObject {
                     val response = client.send(HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:${server.address.port}/semantic/recovery-chat"),
                     ).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(
                         JsonPayloadWriter.write(mapOf("question" to question, "incidentId" to context)),
                     )).build(), HttpResponse.BodyHandlers.ofString())
-                    assertEquals(200, response.statusCode(), response.body())
+                    assertEquals(status, response.statusCode(), response.body())
                     return jsonObject(response.body())
                 }
                 val reply = ask("INC-001 복구 상태", "INC-002")
                 assertEquals("answered", reply.text("status"))
                 assertEquals("INC-001", reply.text("incidentId"))
                 assertEquals("BLOCKED", reply.getAsJsonObject("facts").text("readiness"))
-                val detailQueries = queries.filter { it.first != "semanticFollowUpQueueList" }
-                assertEquals(3, detailQueries.size)
-                assertTrue(detailQueries.all { it.second["incidentIdParam"] == "INC-001" })
+                assertEquals(listOf("semanticFollowUpDetail", "semanticFollowUpDetail", "semanticIncidentEvidence", "semanticIncidentTimeline"), queries.map { it.first })
+                assertTrue(queries.all { it.second["incidentIdParam"] == "INC-001" })
+                queries.clear()
+                // 101 is beyond the bounded queue. Exact lookup never reads that queue,
+                // and a valid but wrong model output still cannot replace the user's ID.
+                val outside = ask("INC-101 복구 상태", "INC-002")
+                assertEquals("answered", outside.text("status"))
+                assertEquals("INC-101", outside.text("incidentId"))
+                assertEquals(4, queries.size)
+                assertTrue(queries.all { it.second["incidentIdParam"] == "INC-101" })
+                queries.clear()
+                val followUp = ask("그 사고의 복구 상태", "INC-101")
+                assertEquals("answered", followUp.text("status"))
+                assertEquals("INC-101", followUp.text("incidentId"))
+                assertEquals("semanticFollowUpQueueList", queries.first().first)
+                assertTrue(queries.drop(1).all { it.second["incidentIdParam"] == "INC-101" })
                 queries.clear()
                 val missing = ask("INC-999 복구 상태", "INC-002")
                 assertEquals("clarify", missing.text("status"))
                 assertEquals("incident-not-found", missing.text("reason"))
                 assertEquals("INC-999", missing.text("requestedIncidentId"))
-                assertEquals(listOf("semanticFollowUpQueueList"), queries.map { it.first })
+                assertEquals(listOf("semanticFollowUpDetail"), queries.map { it.first })
+                assertEquals("INC-999", queries.single().second["incidentIdParam"])
                 assertTrue(!missing.has("facts"))
+                queries.clear()
+                val ambiguous = ask("INC-001 또는 INC-101 복구 상태", "INC-002")
+                assertEquals("multiple-incidents", ambiguous.text("reason"))
+                assertTrue(queries.isEmpty())
+                val unavailable = ask("INC-503 복구 상태", "INC-002", status = 503)
+                assertEquals("unavailable", unavailable.text("status"))
+                assertTrue(!unavailable.has("facts"))
             }
         } finally {
             temp.toFile().deleteRecursively()

@@ -164,14 +164,33 @@ class PrivateSemanticQueryEndpointServer(
                 return
             }
             val result = try {
-                val candidates = graphAccess.read {
+                val requestBody = checkNotNull(body)
+                val references = chat.explicitIncidentIds(requestBody.text("question").orEmpty())
+                // Multiple explicit targets are ambiguous; do not consult the graph or model.
+                val candidates = if (references.size > 1) emptyList() else graphAccess.read {
                     val shared = sharedUpsRevisions?.resolve(null)
-                    recoveryChatRows("semanticFollowUpQueueList", null, shared).mapNotNull { row ->
-                        val id = row["incidentId"] as? String ?: return@mapNotNull null
-                        CodexRecoveryChat.Source(id, "Recovery case", row.filterKeys { it in setOf("incidentId", "requestTitle", "stageLabel", "assetId") })
-                    }.distinctBy { it.id }.take(100)
+                    val requestedId = references.singleOrNull()
+                    if (requestedId != null) {
+                        // An explicit target must be found by ID in the current readable graph,
+                        // independently of how many incidents are exposed to the model as hints.
+                        check(sharedUpsRevisions == null || shared != null)
+                        check(upsSimulation?.available != false)
+                        listOfNotNull(recoveryChatIncidentSource(requestedId, shared))
+                    } else {
+                        val queue = recoveryChatRows("semanticFollowUpQueueList", null, shared)
+                            .mapNotNull(::recoveryChatSource).distinctBy { it.id }.take(100)
+                        // Keep a previously selected incident available to a follow-up even if it
+                        // has moved out of the bounded candidate list. The graph verifies the hint.
+                        val contextId = requestBody.text("incidentId")
+                            ?.takeIf { it.matches(Regex("INC-[A-Z0-9]+(?:-[A-Z0-9]+)*")) && queue.none { source -> source.id == it } }
+                        queue + listOfNotNull(contextId?.let {
+                            check(sharedUpsRevisions == null || shared != null)
+                            check(upsSimulation?.available != false)
+                            recoveryChatIncidentSource(it, shared)
+                        })
+                    }
                 }
-                PrivateSemanticQueryResponse(200, chat.reply(checkNotNull(body), candidates, ::recoveryChatSnapshot).mapNotNull { (key, value) -> value?.let { key to it } }.toMap())
+                PrivateSemanticQueryResponse(200, chat.reply(requestBody, candidates, ::recoveryChatSnapshot).mapNotNull { (key, value) -> value?.let { key to it } }.toMap())
             } catch (_: Exception) {
                 log("Recovery Chat could not produce a verified Codex answer.")
                 PrivateSemanticQueryResponse(503, mapOf("status" to "unavailable"))
@@ -181,6 +200,15 @@ class PrivateSemanticQueryEndpointServer(
             writeResponse(exchange, result)
         }
     }
+
+    private fun recoveryChatSource(row: Map<*, *>): CodexRecoveryChat.Source? {
+        val id = row["incidentId"] as? String ?: return null
+        return CodexRecoveryChat.Source(id, "Recovery case", row.filterKeys { it in setOf("incidentId", "requestTitle", "stageLabel", "assetId") })
+    }
+
+    private fun recoveryChatIncidentSource(incidentId: String, revision: SharedUpsRevisions.Revision?): CodexRecoveryChat.Source? =
+        recoveryChatRows("semanticFollowUpDetail", incidentId, revision)
+            .firstOrNull { it["incidentId"] == incidentId }?.let(::recoveryChatSource)
 
     private fun recoveryChatRows(query: String, incident: String?, revision: SharedUpsRevisions.Revision?): List<Map<*, *>> {
         val parameters = if (incident == null) emptyMap() else mapOf("incidentIdParam" to incident)
