@@ -1,3 +1,4 @@
+import type { ReviewPriorityAssessment } from './reviewPriorityModel'
 import type { SimulationReview } from '../../simulationReview'
 
 export type FollowUpItem = {
@@ -14,6 +15,7 @@ export type FollowUpItem = {
   hours_in_current_stage: number | null
   needed_by_at: string
   priority_level: string
+  review_priority?: ReviewPriorityAssessment
   business_impact: string
   asset_criticality_score: number | null
   downtime_score: number | null

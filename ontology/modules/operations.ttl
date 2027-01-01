@@ -211,3 +211,16 @@ dcai:hasAfterBlastRadiusCount rdf:type owl:DatatypeProperty ;
 dcai:hasActionLifecycleState rdf:type owl:DatatypeProperty, owl:FunctionalProperty ;
   rdfs:domain dcai:DynamicPlaybackEvent ;
   rdfs:range xsd:string .
+
+dcai:ReviewPriorityAssessment a owl:Class ;
+    rdfs:label "Review priority assessment" .
+
+dcai:hasReviewPriorityStatus a owl:DatatypeProperty ;
+    rdfs:label "Review priority status" ;
+    rdfs:domain dcai:ReviewPriorityAssessment ;
+    rdfs:range xsd:string .
+
+dcai:hasReviewPriorityProjection a owl:DatatypeProperty ;
+    rdfs:label "Review priority read-model projection" ;
+    rdfs:domain dcai:ReviewPriorityAssessment ;
+    rdfs:range xsd:string .

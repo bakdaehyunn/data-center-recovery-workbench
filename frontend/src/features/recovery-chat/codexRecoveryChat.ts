@@ -1,9 +1,11 @@
+import type { ReviewPriorityAssessment } from '../recovery-queue'
 import { SEMANTIC_API_BASE_URL } from '../../semanticRuntimeConfig'
 
 export type CodexSource = { id: string; label: string; fields: Record<string, unknown> }
 export type CodexFacts = { readiness: string; asOf?: string; revision?: string; stageLabel?: string; delayHours?: number; delayStage?: string }
 export type CodexAnswerRow = { text: string; citations: string[] }
 export type CodexReply =
+  | { status: 'review'; incidentId: string; reviewPriority?: ReviewPriorityAssessment }
   | { status: 'answered'; incidentId: string; facts: CodexFacts; headline: string; timeScope: string; evidence: CodexAnswerRow[]; exceptions: CodexAnswerRow[]; nextActions: CodexAnswerRow[]; sources: CodexSource[] }
   | { status: 'queue' | 'clarify' | 'busy' | 'event-unavailable' | 'unavailable'; incidentId?: string; facts?: CodexFacts; sources?: CodexSource[]; reason?: string; requestedIncidentId?: string; incidentIds?: string[]; contextIncidentId?: string; candidateIncidentId?: string }
 

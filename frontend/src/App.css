@@ -406,3 +406,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 @container (max-width: 650px) {
   .queue-surface-heading { padding: 10px 11px; }.recovery-table, .recovery-table tbody, .recovery-table tr, .recovery-table td { display: block; }.recovery-table thead { display: none; }.recovery-table tbody tr { position: relative; padding: 12px 11px; border-top: 1px solid var(--border); }.recovery-table tbody tr:first-child { border-top: 0; }.recovery-table td { display: grid !important; grid-template-columns: 92px minmax(0, 1fr); gap: 9px; padding: 6px 0; border: 0; }.recovery-table td::before { color: var(--text-muted); font-size: .58rem; font-weight: 800; text-transform: uppercase; content: attr(data-label); }.recovery-table td:last-child { position: absolute; top: 10px; right: 9px; display: block !important; width: auto; }.recovery-table td:last-child::before { display: none; }.recovery-table td[data-label="Priority"] { padding-right: 36px; }.recovery-table tbody tr.selected { box-shadow: inset 3px 0 var(--teal); }.priority-cell { display: flex; align-items: center; gap: 7px; }.owner-cell { display: block; }
 }
+
+.review-priority { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.review-priority small { color: var(--muted); }

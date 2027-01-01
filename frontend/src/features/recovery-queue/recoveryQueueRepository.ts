@@ -1,3 +1,4 @@
+import type { ReviewPriorityAssessment } from './reviewPriorityModel'
 import { semanticQueryCatalog } from '../../semanticQueryCatalog'
 import { postSemanticQuery, SemanticRequestError, type SemanticQueryOptions } from '../../semanticQueryClient'
 import { pinSimulation, SimulationRevisionChanged } from '../../semanticSimulationClient'
@@ -21,6 +22,7 @@ export type SemanticFollowUpQueueRecord = {
   hoursInCurrentStage?: number
   neededByAt?: string
   priorityLevel?: string
+  reviewPriority?: ReviewPriorityAssessment
   businessImpact?: string
   assetCriticalityScore?: number
   downtimeScore?: number
@@ -186,6 +188,7 @@ function mapFollowUp(record: SemanticFollowUpQueueRecord, detail?: SemanticFollo
     hours_in_current_stage: semantic.hoursInCurrentStage ?? null,
     needed_by_at: semantic.neededByAt ?? '',
     priority_level: semantic.priorityLevel ?? 'UNKNOWN',
+    review_priority: record.reviewPriority ?? detail?.reviewPriority,
     business_impact: semantic.businessImpact ?? 'Unknown',
     asset_criticality_score: semantic.assetCriticalityScore ?? null,
     downtime_score: semantic.downtimeScore ?? null,

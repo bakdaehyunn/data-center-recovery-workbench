@@ -31,6 +31,7 @@ import com.dcai.semanticservice.query.TrustFindingsEnvelope
 import com.dcai.semanticservice.query.ValidationSummaryEnvelope
 
 class SemanticResponseSerializer {
+    private val gson = com.google.gson.Gson()
     fun serialize(
         envelope: QueryResultEnvelope,
         page: QueryPageResult? = null,
@@ -80,6 +81,7 @@ class SemanticResponseSerializer {
                     record.hoursInCurrentStage?.let { put("hoursInCurrentStage", it) }
                     record.neededByAt?.let { put("neededByAt", it) }
                     record.priorityLevel?.let { put("priorityLevel", it) }
+                    record.reviewPriorityProjection?.let { put("reviewPriority", gson.fromJson(it, Map::class.java)) }
                     record.businessImpact?.let { put("businessImpact", it) }
                     record.assetCriticalityScore?.let { put("assetCriticalityScore", it) }
                     record.downtimeScore?.let { put("downtimeScore", it) }
@@ -183,6 +185,7 @@ class SemanticResponseSerializer {
                     record.hoursInCurrentStage?.let { put("hoursInCurrentStage", it) }
                     record.neededByAt?.let { put("neededByAt", it) }
                     record.priorityLevel?.let { put("priorityLevel", it) }
+                    record.reviewPriorityProjection?.let { put("reviewPriority", gson.fromJson(it, Map::class.java)) }
                     record.businessImpact?.let { put("businessImpact", it) }
                     record.assetCriticalityScore?.let { put("assetCriticalityScore", it) }
                     record.downtimeScore?.let { put("downtimeScore", it) }

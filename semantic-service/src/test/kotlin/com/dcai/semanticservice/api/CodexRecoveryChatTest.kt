@@ -63,6 +63,25 @@ class CodexRecoveryChatTest {
     }
 
     @Test
+    fun explicitReviewUsesAssessmentForLockedIncidentWithoutLoadingRecoverySnapshot() {
+        val assessment = mapOf("status" to "ASSESSMENT_DEFERRED", "ruleId" to "conflicting-validation")
+        withChat({ _, _, _ ->
+            jsonObject("""{"mode":"review","incidentId":"INC-002","timeScope":"current","eventId":""}""")
+        }) { chat ->
+            val body = jsonObject("""{"question":"INC-001 우선순위가 왜 유보됐어?","incidentId":"INC-002","revision":"R2"}""")
+            val reply = chat.reply(body, listOf(incident, secondIncident), loadReview = { id, revision, snapshotId ->
+                assertEquals("INC-001", id)
+                assertEquals(null, revision)
+                assertEquals(null, snapshotId)
+                assessment
+            }) { _, _, _ -> error("Recovery snapshot is unnecessary for an assessment") }
+            assertEquals("review", reply["status"])
+            assertEquals("INC-001", reply["incidentId"])
+            assertEquals(assessment, reply["reviewPriority"])
+        }
+    }
+
+    @Test
     fun missingExplicitIdNeverInvokesModelOrSubstitutesContext() {
         withChat({ _, _, _ -> error("Model must not be invoked") }) { chat ->
             val reply = chat.reply(jsonObject("""{"question":"INC-999 복구 확인","incidentId":"INC-002"}"""),

@@ -31,6 +31,7 @@ SELECT
   ?hoursInCurrentStage
   ?neededByAt
   ?priorityLevel
+  ?reviewPriorityProjection
   ?businessImpact
   ?assetCriticalityScore
   ?downtimeScore
@@ -147,6 +148,14 @@ WHERE {
     }
     FILTER(STRSTARTS(STR(?reasoningGraph), "urn:dcai:graph:fixture:canonical:") || STRSTARTS(STR(?reasoningGraph), "urn:dcai:graph:reasoning:"))
     FILTER(?trustSource = ?incident || (BOUND(?impact) && ?trustSource = ?impact))
+  }
+  OPTIONAL {
+    GRAPH ?reviewGraph {
+      ?reviewAssessment a dcai:ReviewPriorityAssessment ;
+        prov:wasDerivedFrom ?incident ;
+        dcai:hasReviewPriorityProjection ?reviewPriorityProjection .
+    }
+    FILTER(STRSTARTS(STR(?reviewGraph), "urn:dcai:graph:reasoning:"))
   }
   FILTER(STRSTARTS(STR(?graph), "urn:dcai:graph:fixture:canonical:") || STRSTARTS(STR(?graph), "urn:dcai:graph:canonical:"))
   FILTER(?incidentId = COALESCE(?incidentIdParam, ?incidentId))

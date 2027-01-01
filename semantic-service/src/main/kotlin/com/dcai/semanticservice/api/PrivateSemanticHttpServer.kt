@@ -190,7 +190,7 @@ class PrivateSemanticQueryEndpointServer(
                         })
                     }
                 }
-                PrivateSemanticQueryResponse(200, chat.reply(requestBody, candidates, ::recoveryChatSnapshot).mapNotNull { (key, value) -> value?.let { key to it } }.toMap())
+                PrivateSemanticQueryResponse(200, chat.reply(requestBody, candidates, ::recoveryChatReviewPriority, ::recoveryChatSnapshot).mapNotNull { (key, value) -> value?.let { key to it } }.toMap())
             } catch (_: Exception) {
                 log("Recovery Chat could not produce a verified Codex answer.")
                 PrivateSemanticQueryResponse(503, mapOf("status" to "unavailable"))
@@ -217,7 +217,17 @@ class PrivateSemanticQueryEndpointServer(
             body = JsonPayloadWriter.write(mapOf("parameters" to parameters)), namedGraphs = revision?.graphs.orEmpty(), revision = revision?.id,
         ))
         check(result.statusCode == 200)
-        return (result.payload["records"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+        val visible = revision?.let { suppressUnverifiedAlarmReadiness(result, it) } ?: result
+        return (visible.payload["records"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+    }
+
+    private fun recoveryChatReviewPriority(incident: String, pin: String?, snapshotId: String?): Map<*, *>? = graphAccess.read {
+        val revision = sharedUpsRevisions?.resolve(pin)
+        if ((sharedUpsRevisions != null && revision == null) || (pin != null && revision?.id != pin)) return@read null
+        if (upsSimulation?.available == false ||
+            snapshotId != null && snapshotId != (revision?.id ?: upsSimulation?.revision)) return@read null
+        recoveryChatRows("semanticFollowUpQueueList", null, revision)
+            .firstOrNull { it["incidentId"] == incident }?.get("reviewPriority") as? Map<*, *>
     }
 
     private fun recoveryChatSnapshot(incident: String, pin: String?, snapshotId: String?): CodexRecoveryChat.Snapshot? = graphAccess.read {
@@ -376,9 +386,16 @@ class PrivateSemanticQueryEndpointServer(
         val records = result.payload["records"] as? List<*> ?: return result
         val visible = records.map {
             val record = it as? Map<*, *>
-            if (record?.get("incidentId") == "INC-001" && record.containsKey("restoreReadinessSummary")) {
-                record + mapOf("restoreReadinessSummary" to "UPS 경보 원천을 확인할 수 없어 현재 복구 판단을 유보합니다.",
-                    "restoreReadinessStatus" to "UNKNOWN")
+            if (record?.get("incidentId") == "INC-001") {
+                val readiness = if (record.containsKey("restoreReadinessSummary")) mapOf(
+                    "restoreReadinessSummary" to "UPS 경보 원천을 확인할 수 없어 현재 복구 판단을 유보합니다.",
+                    "restoreReadinessStatus" to "UNKNOWN") else emptyMap()
+                val priority = (record["reviewPriority"] as? Map<*, *>)?.let {
+                    mapOf("reviewPriority" to (it + mapOf("status" to "ASSESSMENT_DEFERRED", "ruleId" to "ALARM_SOURCE_STALE",
+                        "reason" to "UPS 경보 원천의 최신 상태를 확인할 수 없습니다.", "missingEvidence" to "최신 UPS 경보 기록",
+                        "evidenceRefs" to listOf(mapOf("id" to "INC-001", "uri" to "urn:dcai:incident:INC-001")))))
+                }.orEmpty()
+                record + readiness + priority
             } else it
         }
         return result.copy(payload = result.payload + ("records" to visible))

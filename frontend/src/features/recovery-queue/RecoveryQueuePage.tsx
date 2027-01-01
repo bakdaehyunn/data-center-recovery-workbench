@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
@@ -21,16 +21,17 @@ import { handoffNextChecks, type SimulationReview } from '../../simulationReview
 import { OperationalText } from '../../components/OperationalText'
 import { koreanAsset, koreanRecord, koreanDuration, koreanEvidence, koreanValue } from '../../utils/recoveryContent'
 import { useAsyncResource } from '../../hooks/useAsyncResource'
+import { ReviewPriority } from './reviewPriority'
+import { compareReviewPriority, reviewPriorityLabels, type ReviewPriorityStatus } from './reviewPriorityModel'
 import type { FollowUpItem } from './recoveryQueueModel'
 import {
   evidenceTone,
-  priorityTone,
   readinessTone,
 } from '../../utils/format'
 
 type SortKey = 'priority' | 'blocked' | 'capacity' | 'gpus'
 const filterLabels: Record<string, string> = {
-  q: 'Search', zone: 'Zone', asset: 'Asset', priority: 'Priority', stage: 'Recovery stage', evidence: 'Evidence',
+  q: 'Search', zone: 'Zone', asset: 'Asset', priority: 'Review Priority', stage: 'Recovery stage', evidence: 'Evidence',
 }
 
 function activeFilterCount(params: URLSearchParams) {
@@ -41,7 +42,8 @@ function filteredRows(rows: FollowUpItem[], params: URLSearchParams) {
   const query = (params.get('q') ?? '').trim().toLowerCase()
   const zone = params.get('zone')
   const asset = params.get('asset')
-  const priority = params.get('priority')
+  const hasReviewPriority = rows.some((row) => row.review_priority)
+  const priority = hasReviewPriority ? params.get('priority') : null
   const stage = params.get('stage')
   const evidence = params.get('evidence')
   const sort = (params.get('sort') ?? 'priority') as SortKey
@@ -51,7 +53,7 @@ function filteredRows(rows: FollowUpItem[], params: URLSearchParams) {
       .some((value) => value.toLowerCase().includes(query)))
     .filter((row) => !zone || row.zone_id === zone)
     .filter((row) => !asset || row.asset_id === asset)
-    .filter((row) => !priority || row.priority_level === priority)
+    .filter((row) => !priority || row.review_priority?.status === priority)
     .filter((row) => !stage || row.current_stage === stage)
     .filter((row) => {
       if (!evidence) return true
@@ -59,10 +61,15 @@ function filteredRows(rows: FollowUpItem[], params: URLSearchParams) {
       return evidence === 'review' ? needsReview : !needsReview
     })
     .sort((left, right) => {
+      if (sort !== 'priority') {
+        const deferred = Number(left.review_priority?.status === 'ASSESSMENT_DEFERRED')
+          - Number(right.review_priority?.status === 'ASSESSMENT_DEFERRED')
+        if (deferred) return deferred
+      }
       if (sort === 'blocked') return compareNullableDesc(left.hours_in_current_stage, right.hours_in_current_stage)
       if (sort === 'capacity') return compareNullableDesc(left.estimated_capacity_risk_kw, right.estimated_capacity_risk_kw)
       if (sort === 'gpus') return compareNullableDesc(left.affected_gpu_count, right.affected_gpu_count)
-      return left.priority_rank - right.priority_rank
+      return compareReviewPriority(left, right)
     })
 }
 
@@ -109,8 +116,9 @@ export function RecoveryQueuePage() {
   const [showFilters, setShowFilters] = useState(false)
   const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(null)
   const rows = useMemo(() => filteredRows(data?.followUps ?? [], searchParams), [data, searchParams])
+  const showPriority = data?.followUps.some((row) => row.review_priority) ?? false
   const selected = rows.find((row) => row.incident_id === selectedIncidentId) ?? null
-  const filterCount = activeFilterCount(searchParams)
+  const filterCount = activeFilterCount(searchParams) - Number(!showPriority && searchParams.has('priority'))
 
   const setParam = (key: string, value?: string, replace = false) => {
     const next = new URLSearchParams(searchParams)
@@ -187,8 +195,8 @@ export function RecoveryQueuePage() {
             <div className="toolbar-actions">
               <label className="compact-select">
                 <span>Sort</span>
-                <select value={searchParams.get('sort') ?? 'priority'} onChange={(event) => setParam('sort', event.target.value)}>
-                  <option value="priority">운영 우선순위</option>
+                <select value={searchParams.get('sort') === 'priority' && !showPriority ? 'capacity' : searchParams.get('sort') ?? (showPriority ? 'priority' : 'capacity')} onChange={(event) => setParam('sort', event.target.value)}>
+                  {showPriority ? <option value="priority">Review Priority</option> : null}
                   <option value="blocked">단계 경과 시간순</option>
                   <option value="capacity">위험 용량순</option>
                   <option value="gpus">영향받은 GPU 수</option>
@@ -206,7 +214,7 @@ export function RecoveryQueuePage() {
               <Filter size={18} />
               <FilterSelect label="Zone" value={searchParams.get('zone') ?? ''} onChange={(value) => setParam('zone', value)} options={metadata?.infrastructure_zones.map((item) => ({ value: item.id, label: koreanAsset(item.id) })) ?? []} />
               <FilterSelect label="Asset" value={searchParams.get('asset') ?? ''} onChange={(value) => setParam('asset', value)} options={metadata?.assets.map((item) => ({ value: item.id, label: koreanAsset(item.id) })) ?? []} />
-              <FilterSelect label="Priority" value={searchParams.get('priority') ?? ''} onChange={(value) => setParam('priority', value)} options={(metadata?.priority_levels ?? ['CRITICAL', 'HIGH', 'MEDIUM']).map((value) => ({ value, label: koreanValue(value) }))} />
+              {showPriority ? <FilterSelect label="Review Priority" value={searchParams.get('priority') ?? ''} onChange={(value) => setParam('priority', value)} options={Object.entries(reviewPriorityLabels).map(([value, label]) => ({ value, label }))} /> : null}
               <FilterSelect label="Recovery stage" value={searchParams.get('stage') ?? ''} onChange={(value) => setParam('stage', value)} options={(metadata?.stages ?? []).map((value) => ({ value, label: koreanValue(value) }))} />
               <FilterSelect label="Evidence" value={searchParams.get('evidence') ?? ''} onChange={(value) => setParam('evidence', value)} options={[{ value: 'trusted', label: '기록된 이슈 없음' }, { value: 'review', label: '검토 필요' }]} />
             </section>
@@ -215,8 +223,8 @@ export function RecoveryQueuePage() {
           {filterCount ? (
             <div className="applied-filters" aria-label="Applied filters">
               <span>조건에 맞는 사고 {rows.length}건</span>
-              {[...searchParams.entries()].filter(([key, value]) => key !== 'sort' && value).map(([key, value]) => (
-                <button key={key} type="button" onClick={() => setParam(key)}>{filterLabels[key] ?? key}: {key === 'asset' || key === 'zone' ? koreanAsset(value) : koreanValue(value)} <X size={13} /></button>
+              {[...searchParams.entries()].filter(([key, value]) => key !== 'sort' && (key !== 'priority' || showPriority) && value).map(([key, value]) => (
+                <button key={key} type="button" onClick={() => setParam(key)}>{filterLabels[key] ?? key}: {key === 'priority' ? reviewPriorityLabels[value as ReviewPriorityStatus] ?? value : key === 'asset' || key === 'zone' ? koreanAsset(value) : koreanValue(value)} <X size={13} /></button>
               ))}
               <button className="clear-filters" type="button" onClick={clearFilters}>Clear all</button>
             </div>
@@ -228,7 +236,7 @@ export function RecoveryQueuePage() {
                 <div className="queue-surface-heading">
                   <h2 id="queue-heading">Recovery cases</h2>
                 </div>
-                <RecoveryTable rows={rows} selectedId={selected?.incident_id ?? null} onSelect={setSelectedIncidentId} />
+                <RecoveryTable showPriority={showPriority} rows={rows} selectedId={selected?.incident_id ?? null} onSelect={setSelectedIncidentId} />
               </section>
               <SelectedCasePanel row={selected} review={data?.simulation?.incidentId === selected?.incident_id ? data?.simulation : null} stale={stale} />
             </div>
@@ -258,21 +266,24 @@ function FilterSelect({ label, value, onChange, options }: {
   )
 }
 
-function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; selectedId: string | null; onSelect: (id: string) => void }) {
+function RecoveryTable({ rows, selectedId, onSelect, showPriority }: { showPriority: boolean; rows: FollowUpItem[]; selectedId: string | null; onSelect: (id: string) => void }) {
   if (!rows.length) {
     return <div className="queue-empty"><Search size={22} /><strong>조건에 맞는 사고가 없습니다.</strong><p>필터를 하나 이상 해제하면 목록을 다시 볼 수 있습니다.</p></div>
   }
   return (
     <div className="recovery-table-wrap">
       <table className="recovery-table">
-        <thead><tr><th data-column="priority">Priority</th><th data-column="case">Recovery case</th><th data-column="stage">Stage</th><th data-column="status">Recovery status</th><th data-column="exposure">Exposure</th><th data-column="dependency">Dependency</th><th data-column="evidence">Evidence</th><th data-column="open"><span className="sr-only">Open</span></th></tr></thead>
+        <thead><tr>{showPriority ? <th data-column="priority">Review Priority</th> : null}<th data-column="case">Recovery case</th><th data-column="stage">Stage</th><th data-column="status">Recovery status</th><th data-column="exposure">Exposure</th><th data-column="dependency">Dependency</th><th data-column="evidence">Evidence</th><th data-column="open"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const title = caseTitle(row)
             const blocker = blockerLabel(row)
+            const deferred = showPriority && row.review_priority?.status === 'ASSESSMENT_DEFERRED'
+              && rows[index - 1]?.review_priority?.status !== 'ASSESSMENT_DEFERRED'
             return (
+            <Fragment key={row.incident_id}>
+            {deferred ? <tr><th colSpan={8} scope="rowgroup">Assessment Deferred</th></tr> : null}
             <tr
-              key={row.incident_id}
               className={selectedId === row.incident_id ? 'selected' : ''}
               tabIndex={0}
               aria-selected={selectedId === row.incident_id}
@@ -281,7 +292,7 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
                 if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row.incident_id) }
               }}
             >
-              <td data-label="Priority"><div className="priority-cell"><StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} /></div></td>
+              {showPriority ? <td data-label="Review Priority">{row.review_priority ? <ReviewPriority assessment={row.review_priority} /> : <small>산정 기록 없음</small>}</td> : null}
               <td data-label="Recovery case">
                 <div className="case-cell">
                   <strong>{row.request_number}</strong>
@@ -297,6 +308,7 @@ function RecoveryTable({ rows, selectedId, onSelect }: { rows: FollowUpItem[]; s
               <td data-label="Evidence"><StatusBadge label={evidenceLabel(row)} tone={evidenceTone(row.impact_confidence_status, row.impact_trust_issue_count)} /></td>
               <td data-label="Open"><Link className="row-link" to={`/recovery-cases/${row.incident_id}`} onClick={(event) => event.stopPropagation()} aria-label={`Open recovery case ${row.request_number}`}><ArrowRight size={17} /></Link></td>
             </tr>
+            </Fragment>
             )
           })}
         </tbody>
@@ -324,9 +336,9 @@ function SelectedCasePanel({ row, review, stale }: { row: FollowUpItem | null; r
     <aside className="case-preview" aria-label={`Selected recovery case ${row.request_number}`}>
       <div className="case-preview-header">
         <div><span className="eyebrow">Selected case</span><h2>{row.request_number}</h2></div>
-        <StatusBadge label={koreanValue(row.priority_level)} tone={priorityTone(row.priority_level)} icon={false} />
       </div>
       <h3>{caseTitle(row) ?? koreanAsset(row.asset_id)}</h3>
+      {row.review_priority ? <div className="primary-action-callout"><span>Review Priority</span><ReviewPriority assessment={row.review_priority} /></div> : null}
       {next ? <div className="primary-action-callout"><span>Next check</span><p>{next.label}</p>{next.owner ? <p>Owner · {koreanValue(next.owner)}</p> : null}</div>
         : !review && !stale && row.recommended_action !== 'No governed recommendation is available' ? <div className="primary-action-callout"><span>Recommended next action</span><OperationalText source={row.recommended_action} /></div> : null}
       <dl className="preview-facts">

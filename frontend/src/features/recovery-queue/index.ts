@@ -14,3 +14,6 @@ export type {
   SemanticFollowUpQueueRecord,
   SemanticTopologyDependencyRecord,
 } from './recoveryQueueRepository'
+export { ReviewPriority } from './reviewPriority'
+export { compareReviewPriority, reviewPriorityLabels } from './reviewPriorityModel'
+export type { ReviewPriorityAssessment, ReviewPriorityStatus } from './reviewPriorityModel'

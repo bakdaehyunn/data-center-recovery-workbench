@@ -10,6 +10,10 @@ export function buildTurn(question: string, activeCase?: string): Turn {
   const asksAboutElapsedTime = /얼마나|몇\s*(시간|분|일)|경과\s*시간|how long|elapsed/i.test(question)
     && !/보통|평균|예상|걸릴|usually|typically|estimate/i.test(question)
   const activeIncident = incidentId ?? activeCase
+  const asksForReviewPriority = /우선순위|review priority|왜.{0,15}먼저|판단 유보/i.test(question)
+  if (asksForReviewPriority && activeIncident && !/목록|사고들|가장|queue/i.test(question)) {
+    return { question, kind: 'incident', incidentId: activeIncident }
+  }
   const asksAboutReadiness = /복구\s*(?:됐|되었|된|안\s*됐|안\s*된|해도|해도\s*될|해도\s*괜찮|가능|승인)|재가동\s*(?:해도|가능)|정상\s*운영(?:으로)?\s*(?:복귀|돌아|돌려)|서명\s*(?:됐|상태|완료)|재검증\s*(?:결과|통과)|(?:can|should)\s+(?:we|i)\s+(?:recover|restore|restart)|ready\s+(?:to|for)\s+(?:restore|recovery)|sign.?off status|revalidation result/i.test(question)
   const asksAboutDelay = /지연|늦었|늦어|delay|overdue/i.test(question) && /왜|원인|이유|기준|why|cause|reason|threshold/i.test(question)
   if (asksAboutDelay && activeIncident) return { question, kind: 'delay', incidentId: activeIncident }

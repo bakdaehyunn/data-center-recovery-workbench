@@ -27,6 +27,7 @@ class ReasoningModelBuilder {
         val recoveryBlockers = recoveryBlockerFindings(input.canonicalModel, activity, output)
         val restoreReadinessFindings = restoreReadinessFindings(input.canonicalModel, input.generatedAt, activity, output)
         val trustFindings = trustFindings(input.canonicalModel, input.provenanceModel, input.generatedAt, activity, output)
+        ReviewPriorityAssessment.publish(input.canonicalModel, output, activity, input.runId, input.generatedAt)
         val findingCount = dependencyFindings + blastRadiusFindings + recoveryBlockers + restoreReadinessFindings + trustFindings
 
         return ReasoningOutput(

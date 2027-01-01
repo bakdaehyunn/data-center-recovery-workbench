@@ -13,6 +13,7 @@ import {
   useRecoveryCase,
 } from '../recovery-case'
 import { IncidentSourcePanel, RecoverySourcePanel, type RecoverySource } from './RecoverySourcePanel'
+import { ReviewPriority } from '../recovery-queue'
 import { UrgentQueueAnswer } from './UrgentQueueAnswer'
 import { IncidentRecoveryAnswer, type CaseSnapshot } from './IncidentRecoveryAnswer'
 import { buildTurn, type Turn } from './recoveryChatIntent'
@@ -80,6 +81,7 @@ export function RecoveryChatPage() {
         history: turns.slice(-6).map((turn) => turn.question),
       }, controller.signal).catch((): CodexReply => ({ status: 'unavailable' })).then((reply) => {
         if (controller.signal.aborted) return
+        if (reply.status === 'review') setActiveIncident(reply.incidentId)
         if (reply.status === 'answered') {
           setActiveIncident(reply.incidentId)
           lastCodex.current = { incidentId: reply.incidentId, revision: reply.facts.revision }
@@ -183,6 +185,10 @@ function CodexAnswer({ reply, onOpen }: {
   onOpen: (event: MouseEvent<HTMLButtonElement>, source: RecoverySource) => void
 }) {
   if (!reply) return <p role="status">사고 기록을 조회하고 Codex로 답변을 작성하고 있습니다…</p>
+  if (reply.status === 'review') return <section aria-label="Review Priority">
+    <p><strong>{reply.incidentId} · Review Priority</strong></p>
+    {reply.reviewPriority ? <ReviewPriority assessment={reply.reviewPriority} /> : <p>이 사고의 검토 우선순위가 산정되지 않았습니다.</p>}
+  </section>
   if (reply.status === 'clarify') return <p>{codexClarification(reply)}</p>
   if (reply.status === 'event-unavailable') return <p>질문에 나온 단계 기록을 확인할 수 없습니다. 사고의 작업 이력을 확인해 주세요.</p>
   const citations = reply.sources?.length ? (

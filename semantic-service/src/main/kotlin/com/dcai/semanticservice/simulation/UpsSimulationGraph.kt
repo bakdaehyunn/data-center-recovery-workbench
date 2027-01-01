@@ -11,6 +11,7 @@ import com.dcai.semanticservice.promotion.ProductionGraphValidationGate
 import com.dcai.semanticservice.query.FusekiQueryTransport
 import com.dcai.semanticservice.graph.FusekiReadOnlyConfig
 import com.dcai.semanticservice.reasoning.ReasoningInput
+import com.dcai.semanticservice.reasoning.ReviewPriorityAssessment
 import com.dcai.semanticservice.reasoning.ReasoningModelBuilder
 import com.dcai.semanticservice.reasoning.ReasoningOutputGraphUris
 import com.dcai.semanticservice.reasoning.ReasoningValidationGate
@@ -117,6 +118,7 @@ internal class UpsSimulationGraph(
         }
         listOf(reasoning.auditModel, reasoning.reasoningModel).distinct().forEach { model ->
             val upsIncident = model.createResource("urn:dcai:incident:INC-001")
+            if (stale) ReviewPriorityAssessment.deferForStaleSource(model, current, upsIncident, release, received)
             model.listSubjectsWithProperty(RDF.type, Dcai.RestoreReadinessFinding).toList()
                 .filter { model.contains(it, Prov.wasDerivedFrom, upsIncident) }.forEach { finding ->
                 model.removeAll(finding, Dcai.hasFindingSummary, null)
