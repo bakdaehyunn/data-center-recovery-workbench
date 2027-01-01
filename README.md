@@ -47,6 +47,10 @@ Recovery Chat의 [자연어 질의 모드](#codex-cli로-recovery-chat-실행하
 - [검증과 운영 진단](docs/06_verification_plan.md) · 장애 재현과 측정 결과
 - [구현 근거](docs/capability_truth_ledger.md) · 기능별 코드와 검증 자료
 
+### PR 자동 검사
+
+`main` 대상 PR에서 GitHub Actions가 Kotlin 테스트와 프런트엔드 테스트·린트·빌드를 실행합니다. 실제 Codex CLI 연결이나 RabbitMQ·Fuseki 장애 복구 결과는 [검증과 운영 진단](docs/06_verification_plan.md)과 [큐 장애 시험 기록](docs/11_queued_recovery_architecture.md#적체와-복구-검증)에서 확인할 수 있습니다.
+
 ### 개발 검증 명령
 
 ```bash

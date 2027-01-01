@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run Kotlin tests
+        run: |
+          set -o pipefail
+          cache_dir="$RUNNER_TEMP/gradle-ci"
+          mkdir -p "$cache_dir"
+          for attempt in 1 2 3; do
+            if docker run --rm \
+              -v "$GITHUB_WORKSPACE:/workspace" \
+              -v "$cache_dir:/home/gradle/.gradle" \
+              -w /workspace/semantic-service \
+              gradle:8.10.2-jdk17 gradle --no-daemon test 2>&1 | tee "$RUNNER_TEMP/gradle-ci.log"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -q 'Received status code 429' "$RUNNER_TEMP/gradle-ci.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 15))"
+          done
+
+  frontend:
+    name: Frontend tests, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
