@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - name: Run Python operational-policy tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Run Kotlin tests
         run: |
           set -o pipefail

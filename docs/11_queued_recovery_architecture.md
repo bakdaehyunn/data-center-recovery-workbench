@@ -99,6 +99,44 @@ CPU·RAM 한도는 시작 가설이며 requests는 별도로 낮게 설정한다
 
 직접 JVM+Nginx, Docker Compose도 가능한 대안이다. 여기서는 제한된 운영 인력과 한 서버에서 실행 역할별 health/재기동/배포 및 자원 정책을 비교한다. Kafka 장기 로그·독립 소비자·파티션 확장 요구는 없고, 업무 도메인을 여러 DB로 분리하는 MSA 역시 필요하지 않다. RabbitMQ는 큐, Redis는 조회 캐시로 목적이 다르다. 선택 AI 채팅은 별도 하나의 실행 스레드로 분리해 일반 API 작업 풀을 점유하지 않도록 하며, 현재 Kubernetes 프로파일에는 활성화하지 않는다.
 
+## 조회 Pod 교체 전 운영 판단
+
+조회 Deployment는 2개 replica, `maxUnavailable: 0`, `maxSurge: 1`을 유지한다. 선택 웹 구성을 포함한 CPU 상한 합계는 평상시 3.85 vCPU, 조회 Pod 1개 추가 시 4.40 vCPU로 계산되지만, limit 합계는 실제 소비량이나 스케줄링 예약량이 아니다. 복구 판단과 접수를 보호하기 위해 정기 배포는 아래 관측에 근거해 보류 또는 수동 진행 후보로 분류한다. 조회 Pod 장애 복구는 정기 배포와 별도 판단한다.
+
+| 판단 축 | 확인하는 근거 | 보류 조건 |
+| --- | --- | --- |
+| 자원 여유 | 노드 실측 CPU 사용량의 구간 최대값, 주요 컨테이너별 CPU throttled period 비율의 최대값, 노드 메모리 사용량 | 신규 조회 Pod 상한(0.55 CPU/768 MiB)과 초기 보호 여유(0.4 CPU/512 MiB)를 더하면 용량 초과, 또는 throttle 비율 5% 초과 |
+| 경보 처리 | 동일 큐의 유입 건수·ACK 건수와 시작/종료 ready+unacked 깊이 | 유입이 ACK보다 많음, 큐 또는 접수 원장이 남음, 미확인·격리 존재 |
+| 최신성 | 접수 원장의 가장 오래된 미해소 접수 시각을 관측 시각과 비교 | 30초 초과, 관측 누락·불일치·시각 오류 |
+
+위 수치는 초기 **시험용 기준**이며 운영 SLA나 최소 사양이 아니다. 현재 단일 노드에서 신규 조회 Pod의 전체 한도를 여유로 확보하는 보수적인 정책이다. 30초 연속 관측 구간 3개가 모두 기준을 만족하고 마지막 관측이 30초 이내이며 조회 Pod 2개가 정상일 때만 수동 배포 후보가 된다. 유입량과 ACK는 경보/heartbeat 메시지 전달 기준으로, 중복 전송을 포함하며 업무 리비전 생성량과 동일하지 않다. 격리 ACK를 정상적인 판단 반영으로 간주하지 않으며 접수 원장을 별도 확인한다. 빈 큐만으로 진행하지 않는다.
+
+CPU가 부족하고 적체도 증가하면 노드 용량과 컨테이너 한도, 처리기·Fuseki 병목을 검토한다. CPU 여유가 있는데 적체가 증가한다면 DB/Fuseki/브로커/처리기 지연부터 조사한다. CPU 증설, 자동 확장, Pod 삭제 또는 배포를 자동 실행하지 않는다. 단일 노드 장애나 기존 조회 Pod 장애는 별도 장애 복구 절차가 필요하다.
+
+### 판단 정책 실행
+
+`scripts/assess_reader_rollout.py`는 Python 표준 라이브러리로 작성된 읽기 전용 사전 판단 도구다. 실측 관측창을 정규화한 JSON을 입력받으며 배포 명령은 실행하지 않는다. 실제 모니터링 데이터 수집기와 CD 연결은 현재 범위에 없다. 다음은 합성 예시(실제 클러스터의 측정값 아님)다.
+
+```bash
+python3 scripts/assess_reader_rollout.py fixtures/ups-rollout/healthy.json --at 2027-01-02T03:00:00Z
+# SIMULATED_ELIGIBLE, 종료 코드 3 (실제 배포 판단에 사용 금지)
+python3 scripts/assess_reader_rollout.py fixtures/ups-rollout/backlog.json --at 2027-01-02T03:00:00Z
+# DEFER, 종료 코드 2
+python3 -m unittest discover -s scripts -p 'test_*.py'
+```
+
+실제 관측 연결 시 입력 형식은 예시 JSON을 따르되 `source: observed`, `nodeCapacity`에는 해당 노드 실측 용량을 제공한다. 반드시 동일 노드/큐/배포 구성에서 연속된 구간을 구성한다.
+
+- `peakNodeCpuCores`, `peakNodeMemoryMiB`: 노드 전체 실측값(다른 workload와 시스템 사용량 포함)의 관측 구간 최대값. 용량은 CPU limit 합계가 아닌 노드의 유효 CPU·메모리 용량을 사용한다.
+- `maxWorkloadThrottledPeriodFraction`: 기존 조회 시험의 cgroup `cpu.stat`과 같은 계측 경로에서 주요 workload마다 구간 증가량 `nr_throttled / nr_periods`를 계산해 최대값을 사용한다. 카운터 리셋, 누락 또는 유효한 분모가 없으면 관측 불가로 전달한다.
+- `published`, `acknowledged`: 동일 RabbitMQ 큐의 구간별 게시·ACK 카운터 증가량. 시작·종료 큐 깊이는 ready+unacked를 합산한다. 메시지 손실·카운터 리셋·집계 시점 불일치로 수지가 맞지 않으면 판단을 보류한다.
+- `queuedReceiptsEnd`, `unconfirmedReceiptsEnd`, `quarantinedReceiptsEnd`, `oldestPendingSecondsEnd`: UPS 접수 원장 요약(`alarmSource.queueReceiptSummary`, `oldestAt`)과 동일한 의미의 최신 측정값. 원장이 비었다는 확인이 있어야 0을 입력한다. 조회 실패 또는 요약 미확인은 0으로 대체하지 않는다. 가장 오래된 대기시간은 구간 종료 시점 기준이며, 구간 중 최대 지연의 보장값은 아니다.
+- `readyReadersEnd`: 해당 Deployment의 실제 ready replica 수. 조회가 불가능하거나 replica가 부족하면 정기 배포 판단에서 제외한다.
+
+실제 연결에서는 관측 시각·원천·구간을 보존하고, 현재 manifest의 surge 한도와 노드 용량을 재확인한 뒤 도구 결과를 사용한다. `--at`을 생략하면 현재 시각으로 신선도를 확인한다. 관측이 완전하고 신선할 때만 `ELIGIBLE_FOR_MANUAL_ROLLOUT`(종료 코드 0)을 반환한다. 그러더라도 스케줄러 배치 가능 여부와 메모리, 실제 조회·수신 상태를 배포 직전 다시 확인해야 한다. `DEFER`(2)는 보류, 과거/합성 재생의 통과 `SIMULATED_ELIGIBLE`(3)는 실제 배포 근거가 아니다.
+
+**검증 범위:** 정책과 CLI는 합성 입력으로 정상·CPU 부족·CPU 여유 상태 적체·throttling·메모리 압박·적체 해소 중·미확인 접수·조회 장애·관측 누락/오래된 자료를 검증한다. 실제 4 vCPU 노드에서 부하를 동시에 발생시키거나 운영 계측기를 연결한 검증은 별도로 수행해야 한다.
+
 ## 실행과 검증
 
 격리된 kind 클러스터에서만 시험한다. 기존 데이터셋/네임스페이스에 덮어쓰지 않는다. 컨테이너가 없는 환경에서는 단위 테스트와 manifest 렌더링까지만 확인하며 이후 실제 장애 시험의 성공을 주장하지 않는다.
